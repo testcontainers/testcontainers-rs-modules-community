@@ -5,7 +5,7 @@ use std::{
 };
 
 use testcontainers::{
-    core::{ContainerState, IntoContainerPort, WaitFor},
+    core::{ContainerState, ImageSelection, IntoContainerPort, WaitFor},
     ContainerRequest, Image, TestcontainersError,
 };
 
@@ -290,8 +290,8 @@ impl Image for Neo4jImage {
         "neo4j"
     }
 
-    fn image_selection(&self) -> testcontainers::core::ImageSelection {
-        testcontainers::core::ImageSelection::from_tag(&self.version)
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(&self.version)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

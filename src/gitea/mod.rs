@@ -4,7 +4,8 @@ use std::result::Result;
 use rcgen::{BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair};
 use testcontainers::{
     core::{
-        wait::HttpWaitStrategy, CmdWaitFor, ContainerPort, ContainerState, ExecCommand, WaitFor,
+        wait::HttpWaitStrategy, CmdWaitFor, ContainerPort, ContainerState, ExecCommand,
+        ImageSelection, WaitFor,
     },
     CopyToContainer, Image, TestcontainersError,
 };
@@ -180,8 +181,8 @@ impl Image for Gitea {
         GITEA_IMAGE_NAME
     }
 
-    fn image_selection(&self) -> testcontainers::core::ImageSelection {
-        testcontainers::core::ImageSelection::from_tag(GITEA_IMAGE_TAG)
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(GITEA_IMAGE_TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

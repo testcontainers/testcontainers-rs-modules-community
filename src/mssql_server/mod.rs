@@ -1,6 +1,9 @@
 use std::{borrow::Cow, collections::HashMap};
 
-use testcontainers::{core::WaitFor, Image};
+use testcontainers::{
+    core::{ImageSelection, WaitFor},
+    Image,
+};
 
 /// [Microsoft SQL Server](https://www.microsoft.com/en-us/sql-server) module
 /// for [testcontainers](https://crates.io/crates/testcontainers).
@@ -97,8 +100,8 @@ impl Image for MssqlServer {
         Self::NAME
     }
 
-    fn image_selection(&self) -> testcontainers::core::ImageSelection {
-        testcontainers::core::ImageSelection::from_tag(Self::TAG)
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(Self::TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

@@ -1,7 +1,7 @@
 use std::{borrow::Cow, collections::BTreeMap};
 
 use testcontainers::{
-    core::{ContainerPort, WaitFor},
+    core::{ContainerPort, ImageSelection, WaitFor},
     ContainerRequest, CopyDataSource, CopyToContainer, Image, ImageExt,
 };
 
@@ -123,8 +123,8 @@ impl Image for Valkey {
         NAME
     }
 
-    fn image_selection(&self) -> testcontainers::core::ImageSelection {
-        testcontainers::core::ImageSelection::from_tag(TAG)
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
@@ -155,7 +155,7 @@ mod tests {
     use std::collections::HashMap;
 
     use redis::Commands;
-    use testcontainers::Image;
+    use testcontainers::{core::ImageSelection, Image};
 
     use crate::{
         testcontainers::runners::SyncRunner,
@@ -168,10 +168,7 @@ mod tests {
         let node = Valkey::default().start()?;
 
         let selection = node.image().image_selection();
-        assert_eq!(
-            testcontainers::core::ImageSelection::from_tag(TAG),
-            selection
-        );
+        assert_eq!(ImageSelection::from_tag(TAG), selection);
         assert_eq!(0, node.image().copy_to_container.len());
 
         let host_ip = node.get_host()?;
@@ -192,10 +189,7 @@ mod tests {
         let request = Valkey::latest();
         let selection = request.image_reference().selection().clone();
         let node = request.start()?;
-        assert_eq!(
-            testcontainers::core::ImageSelection::from_tag("latest"),
-            selection
-        );
+        assert_eq!(ImageSelection::from_tag("latest"), selection);
         assert_eq!(0, node.image().copy_to_container.len());
 
         let host_ip = node.get_host()?;
@@ -217,10 +211,7 @@ mod tests {
             .with_valkey_extra_flags("--maxmemory 2mb")
             .start()?;
         let selection = node.image().image_selection();
-        assert_eq!(
-            testcontainers::core::ImageSelection::from_tag(TAG),
-            selection
-        );
+        assert_eq!(ImageSelection::from_tag(TAG), selection);
         assert_eq!(0, node.image().copy_to_container.len());
 
         let host_ip = node.get_host()?;
@@ -246,10 +237,7 @@ mod tests {
             .with_valkey_conf("maxmemory 2mb".to_string().into_bytes())
             .start()?;
         let selection = node.image().image_selection();
-        assert_eq!(
-            testcontainers::core::ImageSelection::from_tag(TAG),
-            selection
-        );
+        assert_eq!(ImageSelection::from_tag(TAG), selection);
         assert_eq!(1, node.image().copy_to_container.len());
 
         let host_ip = node.get_host()?;

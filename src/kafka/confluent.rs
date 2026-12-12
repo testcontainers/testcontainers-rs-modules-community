@@ -1,7 +1,7 @@
 use std::{borrow::Cow, collections::HashMap};
 
 use testcontainers::{
-    core::{ContainerPort, ContainerState, ExecCommand, WaitFor},
+    core::{ContainerPort, ContainerState, ExecCommand, ImageSelection, WaitFor},
     Image,
 };
 
@@ -105,8 +105,8 @@ impl Image for Kafka {
         NAME
     }
 
-    fn image_selection(&self) -> testcontainers::core::ImageSelection {
-        testcontainers::core::ImageSelection::from_tag(TAG)
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

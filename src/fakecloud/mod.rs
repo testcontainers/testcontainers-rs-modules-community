@@ -1,4 +1,7 @@
-use testcontainers::{core::WaitFor, Image};
+use testcontainers::{
+    core::{ImageSelection, WaitFor},
+    Image,
+};
 
 /// Container port for the fakecloud HTTP API.
 pub const FAKECLOUD_PORT: u16 = 4566;
@@ -35,8 +38,8 @@ impl Image for FakeCloud {
         NAME
     }
 
-    fn image_selection(&self) -> testcontainers::core::ImageSelection {
-        testcontainers::core::ImageSelection::from_tag(TAG)
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

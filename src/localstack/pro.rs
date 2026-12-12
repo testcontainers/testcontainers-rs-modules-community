@@ -1,6 +1,9 @@
 use std::borrow::Cow;
 
-use testcontainers::{core::WaitFor, Image};
+use testcontainers::{
+    core::{ImageSelection, WaitFor},
+    Image,
+};
 
 const NAME: &str = "localstack/localstack-pro";
 
@@ -81,8 +84,8 @@ impl Image for LocalStackPro {
         NAME
     }
 
-    fn image_selection(&self) -> testcontainers::core::ImageSelection {
-        testcontainers::core::ImageSelection::from_tag(super::TAG)
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(super::TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

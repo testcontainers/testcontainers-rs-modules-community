@@ -1,5 +1,8 @@
 pub use pro::LocalStackPro;
-use testcontainers::{core::WaitFor, Image};
+use testcontainers::{
+    core::{ImageSelection, WaitFor},
+    Image,
+};
 
 /// LocalStack Pro
 pub mod pro;
@@ -41,8 +44,8 @@ impl Image for LocalStack {
         NAME
     }
 
-    fn image_selection(&self) -> testcontainers::core::ImageSelection {
-        testcontainers::core::ImageSelection::from_tag(TAG)
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

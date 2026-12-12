@@ -2,7 +2,7 @@ use std::{borrow::Cow, collections::HashMap};
 
 use parse_display::{Display, FromStr};
 use testcontainers::{
-    core::{wait::HttpWaitStrategy, ContainerPort, WaitFor},
+    core::{wait::HttpWaitStrategy, ContainerPort, ImageSelection, WaitFor},
     Image,
 };
 
@@ -142,8 +142,8 @@ impl Image for Meilisearch {
         NAME
     }
 
-    fn image_selection(&self) -> testcontainers::core::ImageSelection {
-        testcontainers::core::ImageSelection::from_tag(TAG)
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

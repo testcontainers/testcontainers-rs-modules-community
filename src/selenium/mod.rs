@@ -1,5 +1,5 @@
 use testcontainers::{
-    core::{ContainerPort, WaitFor},
+    core::{ContainerPort, ImageSelection, WaitFor},
     Image,
 };
 
@@ -83,8 +83,8 @@ impl Image for Selenium {
         &self.image
     }
 
-    fn image_selection(&self) -> testcontainers::core::ImageSelection {
-        testcontainers::core::ImageSelection::from_tag(&self.tag)
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(&self.tag)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

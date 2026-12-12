@@ -5,7 +5,8 @@ use std::borrow::Cow;
 pub use config::{PrivateClient, User};
 use testcontainers::{
     core::{
-        error::Result, wait::HttpWaitStrategy, ContainerPort, ContainerState, ExecCommand, WaitFor,
+        error::Result, wait::HttpWaitStrategy, ContainerPort, ContainerState, ExecCommand,
+        ImageSelection, WaitFor,
     },
     Image,
 };
@@ -130,8 +131,8 @@ impl Image for Dex {
         NAME
     }
 
-    fn image_selection(&self) -> testcontainers::core::ImageSelection {
-        testcontainers::core::ImageSelection::from_tag(TAG)
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

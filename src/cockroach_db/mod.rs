@@ -1,6 +1,9 @@
 use std::borrow::Cow;
 
-use testcontainers::{core::WaitFor, Image};
+use testcontainers::{
+    core::{ImageSelection, WaitFor},
+    Image,
+};
 
 const DEFAULT_IMAGE_NAME: &str = "cockroachdb/cockroach";
 const DEFAULT_IMAGE_TAG: &str = "v23.2.3";
@@ -68,8 +71,8 @@ impl Image for CockroachDb {
         DEFAULT_IMAGE_NAME
     }
 
-    fn image_selection(&self) -> testcontainers::core::ImageSelection {
-        testcontainers::core::ImageSelection::from_tag(DEFAULT_IMAGE_TAG)
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(DEFAULT_IMAGE_TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
