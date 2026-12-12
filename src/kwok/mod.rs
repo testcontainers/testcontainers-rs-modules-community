@@ -1,5 +1,5 @@
 use testcontainers::{
-    core::{ContainerPort, WaitFor},
+    core::{ContainerPort, ImageSelection, WaitFor},
     Image,
 };
 
@@ -45,8 +45,8 @@ impl Image for KwokCluster {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
@@ -82,7 +82,7 @@ mod test {
     #[tokio::test]
     async fn test_kwok_image() -> Result<(), Box<dyn std::error::Error + 'static>> {
         if CryptoProvider::get_default().is_none() {
-            rustls::crypto::ring::default_provider()
+            rustls::crypto::aws_lc_rs::default_provider()
                 .install_default()
                 .expect("Error initializing rustls provider");
         }

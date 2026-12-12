@@ -1,6 +1,9 @@
 use std::borrow::Cow;
 
-use testcontainers::{core::WaitFor, Image};
+use testcontainers::{
+    core::{ImageSelection, WaitFor},
+    Image,
+};
 
 const NAME: &str = "cassandra";
 const TAG: &str = "5.0.6";
@@ -37,8 +40,8 @@ impl Image for Cassandra {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(TAG)
     }
 
     fn env_vars(

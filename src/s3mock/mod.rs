@@ -1,5 +1,5 @@
 use testcontainers::{
-    core::{wait::HttpWaitStrategy, ContainerPort, WaitFor},
+    core::{wait::HttpWaitStrategy, ContainerPort, ImageSelection, WaitFor},
     Image,
 };
 
@@ -45,8 +45,8 @@ impl Image for S3Mock {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
@@ -74,7 +74,8 @@ mod tests {
     async fn supports_bucket_and_object_lifecycle() -> Result<(), Box<dyn std::error::Error>> {
         let node = S3Mock::default().start().await?;
         let host_port = node.get_host_port_ipv4(S3MOCK_PORT).await?;
-        let client = build_s3_client(host_port).await;
+        let host = node.get_host().await?;
+        let client = build_s3_client(format!("http://{host}:{host_port}")).await;
 
         let bucket = "test-bucket";
         let key = "test-object";
@@ -119,8 +120,7 @@ mod tests {
         Ok(())
     }
 
-    async fn build_s3_client(host_port: u16) -> Client {
-        let endpoint_uri = format!("http://127.0.0.1:{host_port}");
+    async fn build_s3_client(endpoint_uri: String) -> Client {
         let region_provider = RegionProviderChain::default_provider().or_else("us-east-1");
         let credentials = Credentials::new("test", "test", None, None, "test");
         let shared_config = aws_config::defaults(BehaviorVersion::latest())

@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use testcontainers::{
-    core::{wait::HttpWaitStrategy, ContainerPort, WaitFor},
+    core::{wait::HttpWaitStrategy, ContainerPort, ImageSelection, WaitFor},
     Image,
 };
 
@@ -28,8 +28,8 @@ impl Image for Weaviate {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

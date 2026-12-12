@@ -1,8 +1,8 @@
 use std::borrow::Cow;
 
 use testcontainers::{
-    core::{ContainerPort, Mount, WaitFor},
-    Image,
+    core::{ContainerPort, ImageSelection, Mount, WaitFor},
+    ContainerRequest, Image, ImageExt,
 };
 
 const NAME: &str = "ghcr.io/foundry-rs/foundry";
@@ -70,7 +70,7 @@ pub const ANVIL_PORT: ContainerPort = ContainerPort::Tcp(8545);
 /// Users can use a specific Foundry image in their code with [`ImageExt::with_tag`](https://docs.rs/testcontainers/latest/testcontainers/core/trait.ImageExt.html#tymethod.with_tag).
 ///
 /// ```rust,ignore
-/// use testcontainers::core::ImageExt;
+/// use testcontainers_modules::testcontainers::ImageExt;
 /// let node = AnvilNode::default().with_tag("nightly").start().await?;
 /// ```
 #[derive(Debug, Clone, Default)]
@@ -78,7 +78,6 @@ pub struct AnvilNode {
     chain_id: Option<u64>,
     fork_url: Option<String>,
     fork_block_number: Option<u64>,
-    tag: Option<String>,
     load_state_path: Option<String>,
     dump_state_path: Option<String>,
     state_interval_secs: Option<u64>,
@@ -86,18 +85,10 @@ pub struct AnvilNode {
 }
 
 impl AnvilNode {
-    /// Create a new AnvilNode with the latest Foundry image
-    pub fn latest() -> Self {
-        Self {
-            tag: Some("latest".to_string()),
-            ..Default::default()
-        }
-    }
-
-    /// Use a specific Foundry image tag
-    pub fn with_tag(mut self, tag: impl Into<String>) -> Self {
-        self.tag = Some(tag.into());
-        self
+    /// Creates a request using the latest Foundry image.
+    /// Use `configure_image` to apply Anvil-specific options afterwards.
+    pub fn latest() -> ContainerRequest<Self> {
+        Self::default().with_tag("latest")
     }
 
     /// Specify the chain ID - this will be Ethereum Mainnet by default
@@ -273,8 +264,8 @@ impl Image for AnvilNode {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        self.tag.as_deref().unwrap_or(TAG)
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

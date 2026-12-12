@@ -1,4 +1,7 @@
-use testcontainers::{core::WaitFor, Image};
+use testcontainers::{
+    core::{ImageSelection, WaitFor},
+    Image,
+};
 
 /// Container port for the fakecloud HTTP API.
 pub const FAKECLOUD_PORT: u16 = 4566;
@@ -35,8 +38,8 @@ impl Image for FakeCloud {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
@@ -61,7 +64,7 @@ mod tests {
 
         let region_provider = RegionProviderChain::default_provider().or_else("us-east-1");
         let creds = sqs::config::Credentials::new("test", "test", None, None, "test");
-        let config = aws_config::defaults(BehaviorVersion::v2026_01_12())
+        let config = aws_config::defaults(BehaviorVersion::latest())
             .region(region_provider)
             .credentials_provider(creds)
             .endpoint_url(format!("http://{host_ip}:{host_port}"))

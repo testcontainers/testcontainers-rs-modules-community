@@ -1,0 +1,90 @@
+# Migrating to testcontainers 0.29
+
+This update moves all community modules from core 0.28 to core 0.29. Use Rust **1.89 or newer** in development and CI.
+
+## Dependency alignment
+
+Use `testcontainers_modules::testcontainers` for core types and traits. Both
+normal and development dependencies use crates.io `testcontainers = "0.29"`.
+If you also depend on core directly, use the same compatible 0.29 version range.
+This allows patch releases such as 0.29.1 while keeping core types aligned.
+
+For the complete core API and behavior changes, see the
+[0.28 to 0.29 migration guide](https://github.com/testcontainers/testcontainers-rs/blob/main/docs/migration/0.28-to-0.29.md).
+
+## Module builders and image selection
+
+Default image names and tags are retained except for the [RustFS pin](#rustfs-default-image).
+All modules implement
+`Image::image_selection()` instead of `Image::tag()`. Existing calls to
+`GenericImage::new` and the shared `ImageExt::with_tag` still work, including
+`tag@digest` strings. `with_digest` and `with_tag_and_digest` are available on
+all modules through the re-exported `ImageExt` trait.
+
+Anvil and Dex no longer implement their own `with_tag` methods. Import
+`ImageExt` and configure module-specific settings before selecting an image:
+
+```rust
+use testcontainers_modules::{anvil::AnvilNode, testcontainers::ImageExt};
+
+let request = AnvilNode::default()
+    .with_chain_id(31337)
+    .with_tag("nightly");
+```
+
+Common builders return `ContainerRequest<Module>`. To change module settings
+afterwards, use `configure_image`:
+
+```rust
+use testcontainers_modules::{dex::Dex, testcontainers::ImageExt};
+
+let request = Dex::default()
+    .with_tag("v2.42.0")
+    .configure_image(|image| image.with_simple_user().with_simple_client());
+```
+
+`AnvilNode::latest()` and `Valkey::latest()` now return `ContainerRequest<Self>`
+instead of the module itself. Starting them directly still works. Update code
+that explicitly expects the module type or calls module-specific setters after
+`latest()`:
+
+```rust
+use testcontainers_modules::{anvil::AnvilNode, valkey::Valkey};
+
+let anvil = AnvilNode::latest()
+    .configure_image(|image| image.with_chain_id(31337));
+let valkey = Valkey::latest()
+    .configure_image(|image| image.with_valkey_extra_flags("--maxmemory 2mb"));
+```
+
+If a function needs to return the module rather than a request, return
+`Module::default()` and apply the image selection at the call site.
+
+## Reading the selected image
+
+Replace `image.tag()` with `image.image_selection()` when reading module
+defaults. To inspect request overrides such as `with_tag` or `with_digest`, use
+`request.image_reference()` or `request.descriptor()` instead of
+`request.image()`. The latter still exposes the module and its defaults.
+
+```rust
+use testcontainers_modules::{postgres::Postgres, testcontainers::ImageExt};
+
+let request = Postgres::default().with_tag("17-alpine");
+assert_eq!(request.descriptor(), "postgres:17-alpine");
+```
+
+Selection overrides replace the entire tag/digest selection; the last call
+wins. `configure_image` retains request options, including the selection,
+networks, aliases, and environment overrides.
+
+## RustFS default image
+
+RustFS now uses release **1.0.7** pinned to a multi-platform image-index digest,
+covering amd64 and arm64, instead of `latest`. Readiness uses HTTP 200 from
+`/health/ready`; it no longer depends on the server's log wording. Both the API
+and console ports are published.
+
+Image updates now require changing the release/digest pin and passing CI.
+`ImageExt::with_tag` still provides an explicit override and replaces the whole
+selection, including the default digest.

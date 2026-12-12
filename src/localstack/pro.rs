@@ -1,6 +1,9 @@
 use std::borrow::Cow;
 
-use testcontainers::{core::WaitFor, Image};
+use testcontainers::{
+    core::{ImageSelection, WaitFor},
+    Image,
+};
 
 const NAME: &str = "localstack/localstack-pro";
 
@@ -33,20 +36,20 @@ pub struct LocalStackPro {
 }
 
 impl LocalStackPro {
-    /// Create new [`LocalStackPro`](LocalStackPro) container instance using the specified
+    /// Create new [`LocalStackPro`] container instance using the specified
     /// LocalStack [auth token](https://docs.localstack.cloud/getting-started/auth-token/)
     pub fn new(auth_token: impl Into<String>) -> Self {
         Self::with_auth_token(Some(auth_token))
     }
 
-    /// Create new [`LocalStackPro`](LocalStackPro) container instance using the
+    /// Create new [`LocalStackPro`] container instance using the
     /// [auth token](https://docs.localstack.cloud/getting-started/auth-token/)
     /// from the local `LOCALSTACK_AUTH_TOKEN` environment variable
     pub fn from_env() -> Self {
         Self::with_auth_token(std::env::var("LOCALSTACK_AUTH_TOKEN").ok())
     }
 
-    /// Create new [`LocalStackPro`](LocalStackPro) container instance using the
+    /// Create new [`LocalStackPro`] container instance using the
     /// specified (optional) [auth token](https://docs.localstack.cloud/getting-started/auth-token/)
     pub fn with_auth_token(auth_token: Option<impl Into<String>>) -> Self {
         Self {
@@ -81,8 +84,8 @@ impl Image for LocalStackPro {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        super::TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(super::TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

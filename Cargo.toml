@@ -4,7 +4,7 @@ version = "0.15.0"
 description = "Community maintained modules for Testcontainers for Rust"
 categories = ["development-tools::testing"]
 edition = "2021"
-rust-version = "1.88"
+rust-version = "1.89"
 repository = "https://github.com/testcontainers/testcontainers-rs-modules-community"
 keywords = ["docker", "testcontainers"]
 license = "MIT"
@@ -87,7 +87,7 @@ rcgen = { version = "0.14.5", features = [
 ], default-features = false, optional = true }
 serde = { version = "1.0.217", features = ["derive"], optional = true }
 serde_json = { version = "1.0.138", optional = true }
-testcontainers = { version = "0.28.0", default-features = false }
+testcontainers = { version = "0.29", default-features = false }
 
 
 [dev-dependencies]
@@ -121,14 +121,14 @@ reqwest = { version = "0.12.5", features = [
     "rustls-tls-native-roots",
 ], default-features = false }
 retry = "2.0.0"
-rustls = { version = "0.23.2", features = ["ring"] }
+rustls = { version = "0.23.2", features = ["aws_lc_rs"] }
 scylla = "1.0.0"
 serde = { version = "1.0.217", features = ["derive"] }
 serde_json = { version = "1.0.138" }
 serial_test = "3.1.1"
 surrealdb = { version = "2.2.1" }
 tar = "0.4.40"
-testcontainers = { version = "0.28.0", features = ["blocking"] }
+testcontainers = { version = "0.29", features = ["blocking"] }
 # To use Tiberius on macOS, rustls is needed instead of native-tls
 # https://github.com/prisma/tiberius/tree/v0.12.2#encryption-tlsssl
 tiberius = { version = "0.12.3", default-features = false, features = [
