@@ -10,7 +10,7 @@ const TAG: &str = "5.10.6";
 ///
 /// Defaults are not modified:
 /// - `super_user`: `crate`
-/// - `password`: <empty>
+/// - `password`: empty
 /// - `pg_port`: `5432`
 /// - `http_port`: `4200`
 ///
@@ -66,8 +66,8 @@ impl Image for CrateDB {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        TAG
+    fn image_selection(&self) -> testcontainers::core::ImageSelection {
+        testcontainers::core::ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

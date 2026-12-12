@@ -63,8 +63,8 @@ impl Image for HashicorpVault {
         &self.name
     }
 
-    fn tag(&self) -> &str {
-        &self.tag
+    fn image_selection(&self) -> testcontainers::core::ImageSelection {
+        testcontainers::core::ImageSelection::from_tag(&self.tag)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

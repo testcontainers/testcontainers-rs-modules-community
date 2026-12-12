@@ -40,8 +40,8 @@ impl Image for ElasticMq {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        TAG
+    fn image_selection(&self) -> testcontainers::core::ImageSelection {
+        testcontainers::core::ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

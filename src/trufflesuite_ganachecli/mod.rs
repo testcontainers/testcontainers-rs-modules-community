@@ -92,8 +92,8 @@ impl Image for GanacheCli {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        TAG
+    fn image_selection(&self) -> testcontainers::core::ImageSelection {
+        testcontainers::core::ImageSelection::from_tag(TAG)
     }
 
     fn expose_ports(&self) -> &[ContainerPort] {

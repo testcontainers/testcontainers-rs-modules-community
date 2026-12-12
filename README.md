@@ -41,7 +41,7 @@ for more details.
 
 ### How to override module defaults (version, tag, ENV-variables)
 
-Just use [RunnableImage](https://docs.rs/testcontainers/latest/testcontainers/core/struct.RunnableImage.html):
+Use the re-exported `ImageExt` trait. Common options return a `ContainerRequest`:
 
 ```rust,ignore
 use testcontainers_modules::{
@@ -57,6 +57,13 @@ fn create_redis() -> ContainerRequest<Redis> {
         .with_env_var("REDIS_PASSWORD", "my_secret_password")
 }
 ```
+
+## Updating to core 0.29
+
+The upcoming core update requires Rust 1.89 and introduces typed image selection.
+See the [migration guide](docs/migration-testcontainers-0.29.md) for Anvil/Dex
+builders, `latest()` return types, and dependency alignment during the git-pinned
+preview.
 
 ## License
 

@@ -59,8 +59,8 @@ impl Image for Consul {
         DEFAULT_IMAGE_NAME
     }
 
-    fn tag(&self) -> &str {
-        DEFAULT_IMAGE_TAG
+    fn image_selection(&self) -> testcontainers::core::ImageSelection {
+        testcontainers::core::ImageSelection::from_tag(DEFAULT_IMAGE_TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

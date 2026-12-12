@@ -6,7 +6,7 @@ use testcontainers::{
     core::{
         wait::HttpWaitStrategy, CmdWaitFor, ContainerPort, ContainerState, ExecCommand, WaitFor,
     },
-    CopyDataSource, CopyToContainer, Image, TestcontainersError,
+    CopyToContainer, Image, TestcontainersError,
 };
 
 /// Container port for SSH listener.
@@ -180,8 +180,8 @@ impl Image for Gitea {
         GITEA_IMAGE_NAME
     }
 
-    fn tag(&self) -> &str {
-        GITEA_IMAGE_TAG
+    fn image_selection(&self) -> testcontainers::core::ImageSelection {
+        testcontainers::core::ImageSelection::from_tag(GITEA_IMAGE_TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
@@ -448,11 +448,11 @@ impl Gitea {
         // Add certificates if TLS is enabled
         if let Some(tls_config) = &self.tls {
             let cert = CopyToContainer::new(
-                CopyDataSource::Data(tls_config.cert.clone().into_bytes()),
+                tls_config.cert.clone(),
                 format!("{GITEA_CONFIG_FOLDER}/{TLS_CERT_FILE_NAME}"),
             );
             let key = CopyToContainer::new(
-                CopyDataSource::Data(tls_config.key.clone().into_bytes()),
+                tls_config.key.clone(),
                 format!("{GITEA_CONFIG_FOLDER}/{TLS_KEY_FILE_NAME}"),
             );
             to_copy.push(cert);
@@ -493,7 +493,7 @@ PORT_TO_REDIRECT = {redirect_port}
         }
 
         CopyToContainer::new(
-            CopyDataSource::Data(app_ini_template.into_bytes()),
+            app_ini_template,
             format!("{GITEA_CONFIG_FOLDER}/{CONFIG_FILE_NAME}"),
         )
     }

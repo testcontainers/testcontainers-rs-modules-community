@@ -118,8 +118,8 @@ impl Image for Kafka {
         self.image_name.as_str()
     }
 
-    fn tag(&self) -> &str {
-        TAG
+    fn image_selection(&self) -> testcontainers::core::ImageSelection {
+        testcontainers::core::ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

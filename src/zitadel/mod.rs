@@ -49,7 +49,7 @@ impl Zitadel {
 
     /// Configures external secure for the [`Zitadel`] instance.
     /// ExternalSecure specifies if ZITADEL is exposed externally using HTTPS or HTTP.
-    /// Read more about external access: https://zitadel.com/docs/self-hosting/manage/custom-domain
+    /// Read more about external access: <https://zitadel.com/docs/self-hosting/manage/custom-domain>
     /// Default is `true` if not overridden by this function
     ///
     /// See the [official docs for this option](https://zitadel.com/docs/self-hosting/manage/configure)
@@ -171,8 +171,8 @@ impl Image for Zitadel {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        TAG
+    fn image_selection(&self) -> testcontainers::core::ImageSelection {
+        testcontainers::core::ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

@@ -41,31 +41,14 @@ const CONFIG_FILE: &str = "/etc/dex/config.docker.json";
 /// [`Dex`]: https://dexidp.io/
 /// [`Dex docker image`]: https://hub.docker.com/r/dexidp/dex
 /// [`OpenID Connect`]: https://openid.net/developers/how-connect-works/
+#[derive(Default)]
 pub struct Dex {
-    tag: String,
     clients: Vec<PrivateClient>,
     users: Vec<User>,
     allow_password_grants: bool,
 }
 
-impl Default for Dex {
-    fn default() -> Self {
-        Self {
-            tag: TAG.to_string(),
-            clients: vec![],
-            users: vec![],
-            allow_password_grants: false,
-        }
-    }
-}
-
 impl Dex {
-    /// Overrides the image tag.
-    /// Check https://hub.docker.com/r/dexidp/dex/tags to see available tags.
-    pub fn with_tag(self, tag: String) -> Self {
-        Self { tag, ..self }
-    }
-
     /// Appends a user with
     /// - E-Mail: `user@example.org`
     /// - Username: `user`
@@ -147,8 +130,8 @@ impl Image for Dex {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        &self.tag
+    fn image_selection(&self) -> testcontainers::core::ImageSelection {
+        testcontainers::core::ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

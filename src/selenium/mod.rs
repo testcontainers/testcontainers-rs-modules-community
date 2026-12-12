@@ -83,8 +83,8 @@ impl Image for Selenium {
         &self.image
     }
 
-    fn tag(&self) -> &str {
-        &self.tag
+    fn image_selection(&self) -> testcontainers::core::ImageSelection {
+        testcontainers::core::ImageSelection::from_tag(&self.tag)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

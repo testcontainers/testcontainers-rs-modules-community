@@ -74,7 +74,7 @@ impl NatsServerCmd {
     /// Enable JetStream in the Nats server to use the built-in persistence
     /// features of NATS.
     ///
-    /// See: https://docs.nats.io/nats-concepts/jetstream
+    /// See: <https://docs.nats.io/nats-concepts/jetstream>
     ///
     /// Example:
     /// ```rust,ignore
@@ -119,8 +119,8 @@ impl Image for Nats {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        TAG
+    fn image_selection(&self) -> testcontainers::core::ImageSelection {
+        testcontainers::core::ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

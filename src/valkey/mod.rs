@@ -2,7 +2,7 @@ use std::{borrow::Cow, collections::BTreeMap};
 
 use testcontainers::{
     core::{ContainerPort, WaitFor},
-    CopyDataSource, CopyToContainer, Image,
+    ContainerRequest, CopyDataSource, CopyToContainer, Image, ImageExt,
 };
 
 const NAME: &str = "valkey/valkey";
@@ -41,16 +41,16 @@ pub const VALKEY_PORT: ContainerPort = ContainerPort::Tcp(6379);
 ///
 /// [`Valkey`]: https://valkey.io/
 /// [`Valeky docker image`]: https://hub.docker.com/r/valkey/valkey
-/// [`VALKEY_PORT`]: super::VALKEY_PORT
+/// [`VALKEY_PORT`]: crate::valkey::VALKEY_PORT
 #[derive(Debug, Default, Clone)]
 pub struct Valkey {
     env_vars: BTreeMap<String, String>,
-    tag: Option<String>,
     copy_to_container: Vec<CopyToContainer>,
 }
 
 impl Valkey {
-    /// Create a new Valkey instance with the latest image.
+    /// Creates a request using the latest Valkey image.
+    /// Use `configure_image` to apply Valkey-specific options afterwards.
     ///
     /// # Example
     /// ```
@@ -61,11 +61,8 @@ impl Valkey {
     ///
     /// let valkey_instance = Valkey::latest().start().unwrap();
     /// ```
-    pub fn latest() -> Self {
-        Self {
-            tag: Some("latest".to_string()),
-            ..Default::default()
-        }
+    pub fn latest() -> ContainerRequest<Self> {
+        Self::default().with_tag("latest")
     }
 
     /// Add extra flags by passing additional start arguments.
@@ -90,7 +87,6 @@ impl Valkey {
         );
         Self {
             env_vars,
-            tag: self.tag,
             copy_to_container: self.copy_to_container,
         }
     }
@@ -117,7 +113,6 @@ impl Valkey {
         ));
         Self {
             env_vars: self.env_vars,
-            tag: self.tag,
             copy_to_container,
         }
     }
@@ -128,8 +123,8 @@ impl Image for Valkey {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        self.tag.as_deref().unwrap_or(TAG)
+    fn image_selection(&self) -> testcontainers::core::ImageSelection {
+        testcontainers::core::ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
@@ -172,10 +167,11 @@ mod tests {
         let _ = pretty_env_logger::try_init();
         let node = Valkey::default().start()?;
 
-        let tag = node.image().tag.clone();
-        assert_eq!(None, tag);
-        let tag_from_method = node.image().tag();
-        assert_eq!(TAG, tag_from_method);
+        let selection = node.image().image_selection();
+        assert_eq!(
+            testcontainers::core::ImageSelection::from_tag(TAG),
+            selection
+        );
         assert_eq!(0, node.image().copy_to_container.len());
 
         let host_ip = node.get_host()?;
@@ -193,12 +189,13 @@ mod tests {
     #[test]
     fn valkey_latest() -> Result<(), Box<dyn std::error::Error + 'static>> {
         let _ = pretty_env_logger::try_init();
-        let node = Valkey::latest().start()?;
-
-        let tag = node.image().tag.clone();
-        assert_eq!(Some("latest".to_string()), tag);
-        let tag_from_method = node.image().tag();
-        assert_eq!("latest", tag_from_method);
+        let request = Valkey::latest();
+        let selection = request.image_reference().selection().clone();
+        let node = request.start()?;
+        assert_eq!(
+            testcontainers::core::ImageSelection::from_tag("latest"),
+            selection
+        );
         assert_eq!(0, node.image().copy_to_container.len());
 
         let host_ip = node.get_host()?;
@@ -219,10 +216,11 @@ mod tests {
         let node = Valkey::default()
             .with_valkey_extra_flags("--maxmemory 2mb")
             .start()?;
-        let tag = node.image().tag.clone();
-        assert_eq!(None, tag);
-        let tag_from_method = node.image().tag();
-        assert_eq!(TAG, tag_from_method);
+        let selection = node.image().image_selection();
+        assert_eq!(
+            testcontainers::core::ImageSelection::from_tag(TAG),
+            selection
+        );
         assert_eq!(0, node.image().copy_to_container.len());
 
         let host_ip = node.get_host()?;
@@ -247,10 +245,11 @@ mod tests {
         let node = Valkey::default()
             .with_valkey_conf("maxmemory 2mb".to_string().into_bytes())
             .start()?;
-        let tag = node.image().tag.clone();
-        assert_eq!(None, tag);
-        let tag_from_method = node.image().tag();
-        assert_eq!(TAG, tag_from_method);
+        let selection = node.image().image_selection();
+        assert_eq!(
+            testcontainers::core::ImageSelection::from_tag(TAG),
+            selection
+        );
         assert_eq!(1, node.image().copy_to_container.len());
 
         let host_ip = node.get_host()?;
