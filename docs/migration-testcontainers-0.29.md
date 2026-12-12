@@ -5,9 +5,9 @@ This update moves all community modules from core 0.28 to core 0.29. Use Rust **
 ## Dependency alignment
 
 Use `testcontainers_modules::testcontainers` for core types and traits. Both
-normal and development dependencies use crates.io `testcontainers = "0.29"`.
+normal and development dependencies use crates.io `testcontainers = "0.29.2"`.
 If you also depend on core directly, use the same compatible 0.29 version range.
-This allows patch releases such as 0.29.1 while keeping core types aligned.
+This allows patch releases such as 0.29.3 while keeping core types aligned.
 
 For the complete core API and behavior changes, see the
 [0.28 to 0.29 migration guide](https://github.com/testcontainers/testcontainers-rs/blob/main/docs/migration/0.28-to-0.29.md).
@@ -112,3 +112,12 @@ let request = MinIO::default()
 
 `with_tag` and `with_digest` replace the default digest selection. Image updates
 require updating the digest and passing the integration tests.
+
+## ScyllaDB client connections
+
+When connecting from the host, configure the Scylla driver's `address_translator`
+to map each node's advertised container address to its published endpoint.
+A contact point alone does not cover the connections the driver opens after
+reading cluster metadata. See the `ScyllaDB` example for a single node on the
+default bridge network. Use `get_endpoint(9042)` for the contact point so its
+IP address and mapped port belong to the same address family.

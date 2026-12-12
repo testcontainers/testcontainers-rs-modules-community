@@ -10,8 +10,16 @@ const TAG: &str = "2025.1.0";
 ///
 /// This module is based on the official [`ScyllaDB docker image`].
 ///
+/// When connecting from the host, configure the driver's address translator as shown below.
+/// ScyllaDB advertises its container IP in cluster metadata; that address must be translated
+/// to the published endpoint for connections through Docker's port mapping. This example
+/// uses one node on the default bridge network. A multi-node cluster needs a mapping for
+/// each node.
+///
 /// # Example
 /// ```
+/// use std::{collections::HashMap, net::SocketAddr, sync::Arc};
+///
 /// use scylla::client::{session::Session, session_builder::SessionBuilder};
 /// use testcontainers_modules::{scylladb::ScyllaDB, testcontainers::runners::AsyncRunner};
 ///
@@ -19,10 +27,15 @@ const TAG: &str = "2025.1.0";
 /// async fn default_scylladb() -> Result<(), Box<dyn std::error::Error + 'static>> {
 ///     let image = ScyllaDB::default();
 ///     let instance = image.start().await?;
-///     let host = instance.get_host().await?;
-///     let port = instance.get_host_port_ipv4(9042).await?;
-///     let hostname = format!("{host}:{port}");
-///     let session: Session = SessionBuilder::new().known_node(hostname).build().await?;
+///     let endpoint = instance.get_endpoint(9042).await?;
+///     // The driver uses the contact point's port for addresses discovered in metadata.
+///     let advertised = SocketAddr::new(instance.get_bridge_ip_address().await?, endpoint.port());
+///     let translations = HashMap::from([(advertised, endpoint)]);
+///     let session: Session = SessionBuilder::new()
+///         .known_node_addr(endpoint)
+///         .address_translator(Arc::new(translations))
+///         .build()
+///         .await?;
 ///
 ///     let prepared_statement = session
 ///         .prepare("SELECT release_version FROM system.local")
@@ -58,6 +71,8 @@ impl Image for ScyllaDB {
 
 #[cfg(test)]
 mod tests {
+    use std::{collections::HashMap, net::SocketAddr, sync::Arc};
+
     use scylla::client::{session::Session, session_builder::SessionBuilder};
     use testcontainers::runners::AsyncRunner;
 
@@ -67,10 +82,14 @@ mod tests {
     async fn scylladb_select_version() -> Result<(), Box<dyn std::error::Error + 'static>> {
         let image = ScyllaDB::default();
         let instance = image.start().await?;
-        let host = instance.get_host().await?;
-        let port = instance.get_host_port_ipv4(9042).await?;
-        let hostname = format!("{host}:{port}");
-        let session: Session = SessionBuilder::new().known_node(hostname).build().await?;
+        let endpoint = instance.get_endpoint(9042).await?;
+        let advertised = SocketAddr::new(instance.get_bridge_ip_address().await?, endpoint.port());
+        let translations = HashMap::from([(advertised, endpoint)]);
+        let session: Session = SessionBuilder::new()
+            .known_node_addr(endpoint)
+            .address_translator(Arc::new(translations))
+            .build()
+            .await?;
 
         let prepared_statement = session
             .prepare("SELECT release_version FROM system.local")
