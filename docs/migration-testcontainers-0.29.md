@@ -14,7 +14,8 @@ For the complete core API and behavior changes, see the
 
 ## Module builders and image selection
 
-Default image names and tags are retained except for the [RustFS pin](#rustfs-default-image).
+Default image names and tags are retained except for the [RustFS pin](#rustfs-default-image) and
+[MinIO image source](#minio-default-image).
 All modules implement
 `Image::image_selection()` instead of `Image::tag()`. Existing calls to
 `GenericImage::new` and the shared `ImageExt::with_tag` still work, including
@@ -88,3 +89,26 @@ and console ports are published.
 Image updates now require changing the release/digest pin and passing CI.
 `ImageExt::with_tag` still provides an explicit override and replaces the whole
 selection, including the default digest.
+
+## MinIO default image
+
+MinIO now uses `cgr.dev/chainguard/minio` pinned to a multi-platform image-index
+digest for amd64 and arm64. The previous `minio/minio` image is no longer
+publicly available on Docker Hub. The module and its integration tests remain
+available, and both the API (9000) and console (9001) ports are explicitly
+published.
+
+Image overrides such as `with_tag` apply to the new Chainguard repository.
+Its public tags differ from the old `RELEASE.*` tags. To use an existing MinIO
+image from your own registry, override both the repository and its selection:
+
+```rust
+use testcontainers_modules::{minio::MinIO, testcontainers::ImageExt};
+
+let request = MinIO::default()
+    .with_name("registry.example.com/minio")
+    .with_tag("your-tested-release");
+```
+
+`with_tag` and `with_digest` replace the default digest selection. Image updates
+require updating the digest and passing the integration tests.

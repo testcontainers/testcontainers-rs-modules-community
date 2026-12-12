@@ -1,19 +1,29 @@
 use std::{borrow::Cow, collections::HashMap};
 
 use testcontainers::{
-    core::{ImageSelection, WaitFor},
+    core::{ContainerPort, ImageSelection, WaitFor},
     Image,
 };
 
-const NAME: &str = "minio/minio";
-const TAG: &str = "RELEASE.2025-02-28T09-55-16Z";
+const NAME: &str = "cgr.dev/chainguard/minio";
+const DIGEST: &str = "sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5";
+
+const API_PORT: ContainerPort = ContainerPort::Tcp(9000);
+const CONSOLE_PORT: ContainerPort = ContainerPort::Tcp(9001);
 
 const DIR: &str = "/data";
 const CONSOLE_ADDRESS: &str = ":9001";
 
 /// Module to work with [`MinIO`] inside of tests.
 ///
-/// Starts an instance of MinIO based on the official [`MinIO docker image`].
+/// Starts an instance of MinIO using the [`Chainguard MinIO image`].
+/// The default pins a multi-platform image digest for amd64 and arm64, so
+/// upstream image updates do not change test behavior.
+///
+/// To use a different image source, override both its name and selection with
+/// [`ImageExt::with_name`](testcontainers::ImageExt::with_name) and
+/// [`ImageExt::with_tag`](testcontainers::ImageExt::with_tag) or
+/// [`ImageExt::with_digest`](testcontainers::ImageExt::with_digest).
 ///
 /// MinIO is a high-performance object storage server compatible with Amazon S3 APIs.
 /// The container exposes port `9000` for API access and port `9001` for the web console by default.
@@ -30,7 +40,7 @@ const CONSOLE_ADDRESS: &str = ":9001";
 /// ```
 ///
 /// [`MinIO`]: https://min.io/
-/// [`MinIO docker image`]: https://hub.docker.com/r/minio/minio
+/// [`Chainguard MinIO image`]: https://images.chainguard.dev/directory/image/minio/overview
 #[derive(Debug, Clone)]
 pub struct MinIO {
     env_vars: HashMap<String, String>,
@@ -105,7 +115,11 @@ impl Image for MinIO {
     }
 
     fn image_selection(&self) -> ImageSelection {
-        ImageSelection::from_tag(TAG)
+        ImageSelection::Digest(DIGEST.into())
+    }
+
+    fn expose_ports(&self) -> &[ContainerPort] {
+        &[API_PORT, CONSOLE_PORT]
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
