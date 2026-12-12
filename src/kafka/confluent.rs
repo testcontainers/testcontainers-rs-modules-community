@@ -140,12 +140,13 @@ zookeeper-server-start zookeeper.properties &
         &[KAFKA_PORT]
     }
 
-    fn exec_after_start(
+    async fn exec_after_start_async(
         &self,
         cs: ContainerState,
     ) -> Result<Vec<ExecCommand>, testcontainers::TestcontainersError> {
         let endpoint = cs
             .endpoint(KAFKA_PORT)
+            .await
             .map_err(testcontainers::TestcontainersError::other)?;
         let mut commands = vec![];
         let cmd = vec![

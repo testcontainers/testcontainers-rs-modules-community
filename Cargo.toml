@@ -87,7 +87,7 @@ rcgen = { version = "0.14.5", features = [
 ], default-features = false, optional = true }
 serde = { version = "1.0.217", features = ["derive"], optional = true }
 serde_json = { version = "1.0.138", optional = true }
-testcontainers = { git = "https://github.com/testcontainers/testcontainers-rs", rev = "e3cdf4de929f27b49b363035a1b9a2e4fe711d01", default-features = false }
+testcontainers = { git = "https://github.com/testcontainers/testcontainers-rs", rev = "170e1bfe5db7c4f612a44d301aec6ba59e6136d3", default-features = false }
 
 
 [dev-dependencies]
@@ -128,7 +128,7 @@ serde_json = { version = "1.0.138" }
 serial_test = "3.1.1"
 surrealdb = { version = "2.2.1" }
 tar = "0.4.40"
-testcontainers = { git = "https://github.com/testcontainers/testcontainers-rs", rev = "e3cdf4de929f27b49b363035a1b9a2e4fe711d01", features = ["blocking"] }
+testcontainers = { git = "https://github.com/testcontainers/testcontainers-rs", rev = "170e1bfe5db7c4f612a44d301aec6ba59e6136d3", features = ["blocking"] }
 # To use Tiberius on macOS, rustls is needed instead of native-tls
 # https://github.com/prisma/tiberius/tree/v0.12.2#encryption-tlsssl
 tiberius = { version = "0.12.3", default-features = false, features = [
