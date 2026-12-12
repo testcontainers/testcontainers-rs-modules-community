@@ -125,10 +125,10 @@ impl Image for Kafka {
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
         // container will be started with custom command which will wait
-        // for a start script to be created in `exec_after_start`,
-        // thus container needs to progress to `exec_after_start`
+        // for a start script to be created in `exec_after_start_async`,
+        // thus container needs to progress to `exec_after_start_async`
         //
-        // actual wait for `ready_conditions` is be done in `exec_after_start`
+        // actual wait for `ready_conditions` is done in `exec_after_start_async`
         vec![]
     }
 
@@ -147,7 +147,7 @@ impl Image for Kafka {
         // start script configures kafka with exposed port as is not
         // available at container creation,
         //
-        // start script creation is performed in `exec_after_start`
+        // start script creation is performed in `exec_after_start_async`
         vec![
             "-c".to_string(),
             format!("while [ ! -f {START_SCRIPT}  ]; do sleep 0.1; done; chmod 755 {START_SCRIPT} && {START_SCRIPT}"),
