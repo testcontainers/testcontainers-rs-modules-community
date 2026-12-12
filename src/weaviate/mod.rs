@@ -35,6 +35,7 @@ impl Image for Weaviate {
     fn ready_conditions(&self) -> Vec<WaitFor> {
         vec![WaitFor::http(
             HttpWaitStrategy::new("/v1/.well-known/ready")
+                .with_port(ContainerPort::Tcp(HTTP_PORT))
                 .with_poll_interval(Duration::from_millis(100))
                 .with_response_matcher(|resp| resp.status().is_success()),
         )]
@@ -52,11 +53,16 @@ mod tests {
     use reqwest::blocking::Client;
 
     use super::*;
-    use crate::testcontainers::runners::SyncRunner;
+    use crate::testcontainers::{runners::SyncRunner, ImageExt};
 
     #[test]
     fn test_connect_simple() -> Result<(), Box<dyn Error>> {
-        let container = Weaviate::default().start()?;
+        let logs = crate::test_utils::ContainerLogs::default();
+        let container = logs.report_on_error(
+            Weaviate::default()
+                .with_log_consumer(logs.consumer())
+                .start(),
+        )?;
         let client = Client::new();
 
         let host = container.get_host()?.to_string();

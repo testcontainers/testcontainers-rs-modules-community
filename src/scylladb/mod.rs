@@ -304,12 +304,16 @@ mod tests {
 
     #[tokio::test]
     async fn scylladb_host_access_with_authentication() -> Result<(), Box<dyn std::error::Error>> {
-        let instance = ScyllaDB::default()
-            .with_host_access()
-            .with_readiness_credentials("cassandra", "cassandra")
-            .with_cmd(["--smp", "1", "--authenticator", "PasswordAuthenticator"])
-            .start()
-            .await?;
+        let logs = crate::test_utils::ContainerLogs::default();
+        let instance = logs.report_on_error(
+            ScyllaDB::default()
+                .with_host_access()
+                .with_readiness_credentials("cassandra", "cassandra")
+                .with_cmd(["--smp", "1", "--authenticator", "PasswordAuthenticator"])
+                .with_log_consumer(logs.consumer())
+                .start()
+                .await,
+        )?;
         let session = SessionBuilder::new()
             .known_node_addr(instance.get_endpoint(9042).await?)
             .user("cassandra", "cassandra")
