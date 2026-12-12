@@ -1,19 +1,13 @@
 # Migrating to testcontainers 0.29
 
-This update moves all community modules from core 0.28 to the API planned for
-core 0.29. Use Rust **1.89 or newer** in development and CI.
+This update moves all community modules from core 0.28 to core 0.29. Use Rust **1.89 or newer** in development and CI.
 
 ## Dependency alignment
 
-Use `testcontainers_modules::testcontainers` for core types and traits. If you
-also depend on core directly, select the same source and revision as this crate;
-a crates.io dependency and a git dependency are distinct crates even when their
-version numbers match.
-
-While core 0.29 is unreleased, both normal and development dependencies are
-pinned to `2b83b429cf4e74e9e85aabf88ed26052cf6f0606` in the core repository.
-Before releasing modules, replace both git dependencies with crates.io
-`testcontainers = "0.29"`, retaining their feature settings.
+Use `testcontainers_modules::testcontainers` for core types and traits. Both
+normal and development dependencies use crates.io `testcontainers = "0.29"`.
+If you also depend on core directly, use the same compatible 0.29 version range.
+This allows patch releases such as 0.29.1 while keeping core types aligned.
 
 For the complete core API and behavior changes, see the
 [0.28 to 0.29 migration guide](https://github.com/testcontainers/testcontainers-rs/blob/main/docs/migration/0.28-to-0.29.md).

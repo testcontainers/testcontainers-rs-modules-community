@@ -60,10 +60,9 @@ fn create_redis() -> ContainerRequest<Redis> {
 
 ## Updating to core 0.29
 
-The upcoming core update requires Rust 1.89 and introduces typed image selection.
+Core 0.29 requires Rust 1.89 and introduces typed image selection.
 See the [migration guide](docs/migration-testcontainers-0.29.md) for Anvil/Dex
-builders, `latest()` return types, and dependency alignment during the git-pinned
-preview.
+builders, `latest()` return types, and dependency alignment.
 
 ## License
 
