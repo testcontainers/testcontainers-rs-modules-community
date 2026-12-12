@@ -28,7 +28,7 @@ jobs:
         run: |
           msrv=$(cat Cargo.toml | grep rust-version | sed 's/.* = "//; s/"//')
           echo "msrv=$msrv" >> $GITHUB_OUTPUT
-      - uses: actions-rust-lang/setup-rust-toolchain@v1.17.0
+      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
         with:
           toolchain: ${{ steps.current_msrv.outputs.msrv }}
       - uses: taiki-e/install-action@v2
@@ -43,7 +43,7 @@ jobs:
     steps:
       - name: Checkout sources
         uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v1.17.0
+      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
         with:
           toolchain: stable
           components: clippy
@@ -56,7 +56,7 @@ jobs:
     steps:
       - name: Checkout sources
         uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v1.17.0
+      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
         with:
           toolchain: nightly
           components: rustfmt
@@ -92,7 +92,7 @@ jobs:
           - 4/4
     steps:
       - name: Free Disk Space - Ubuntu Runners
-        uses: endersonmenezes/free-disk-space@v3.2.2
+        uses: endersonmenezes/free-disk-space@v4.0.1
         with:
           remove_android: true
           remove_dotnet: true
@@ -106,7 +106,7 @@ jobs:
           echo "safe_key=$SAFE_KEY" >> $GITHUB_OUTPUT
       - name: Checkout sources
         uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v1.17.0
+      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
         with:
           toolchain: ${{ matrix.toolchain }}
           cache-key: "partition-${{ steps.safe-cache-key.outputs.safe_key }}"
