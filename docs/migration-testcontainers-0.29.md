@@ -121,6 +121,12 @@ ScyllaDB's advertised RPC address during startup. Connect using
 `get_endpoint(9042)`; a driver-specific address translator is not needed for
 this single-node setup.
 
+For authenticated servers, supply the probe credentials with
+`with_readiness_credentials(username, password)` as well as configuring the
+server's authenticator. Host-access readiness has a 120-second limit on every
+start, including restarts; adjust it with `with_readiness_timeout(Duration)`.
+The initial runner's `with_startup_timeout` remains an additional limit.
+
 `ScyllaDB::default()` keeps advertising the container address for clients on
 the Docker network. Multi-node clusters need their own routing configuration.
 Construct the image with `ScyllaDB::default()` instead of the previously
