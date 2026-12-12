@@ -6,13 +6,18 @@ use testcontainers::{
 };
 
 const NAME: &str = "rustfs/rustfs";
-const TAG: &str = "latest";
+const TAG: &str = "1.0.7";
+const DIGEST: &str = "sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c";
 
 const API_PORT: ContainerPort = ContainerPort::Tcp(9000);
+const CONSOLE_PORT: ContainerPort = ContainerPort::Tcp(9001);
 
 /// Module to work with [`RustFS`] inside of tests.
 ///
 /// Starts an instance of RustFS based on the official [`RustFS docker image`].
+/// The default pins version 1.0.7 and its multi-platform image digest, so upstream
+/// tag changes do not change test behavior. Override the selection explicitly
+/// with [`ImageExt::with_tag`](testcontainers::ImageExt::with_tag) when needed.
 ///
 /// RustFS is a high-performance object storage server compatible with Amazon S3 APIs.
 /// The container exposes port `9000` for API access and port `9001` for the web console by default.
@@ -54,7 +59,10 @@ impl Image for RustFS {
     }
 
     fn image_selection(&self) -> ImageSelection {
-        ImageSelection::from_tag(TAG)
+        ImageSelection::TagAndDigest {
+            tag: TAG.into(),
+            digest: DIGEST.into(),
+        }
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
@@ -76,7 +84,7 @@ impl Image for RustFS {
     }
 
     fn expose_ports(&self) -> &[ContainerPort] {
-        &[API_PORT]
+        &[API_PORT, CONSOLE_PORT]
     }
 }
 

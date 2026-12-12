@@ -14,7 +14,8 @@ For the complete core API and behavior changes, see the
 
 ## Module builders and image selection
 
-Default image names and tags are retained. All modules implement
+Default image names and tags are retained except for the [RustFS pin](#rustfs-default-image).
+All modules implement
 `Image::image_selection()` instead of `Image::tag()`. Existing calls to
 `GenericImage::new` and the shared `ImageExt::with_tag` still work, including
 `tag@digest` strings. `with_digest` and `with_tag_and_digest` are available on
@@ -76,3 +77,14 @@ assert_eq!(request.descriptor(), "postgres:17-alpine");
 Selection overrides replace the entire tag/digest selection; the last call
 wins. `configure_image` retains request options, including the selection,
 networks, aliases, and environment overrides.
+
+## RustFS default image
+
+RustFS now uses release **1.0.7** pinned to a multi-platform image-index digest,
+covering amd64 and arm64, instead of `latest`. Readiness uses HTTP 200 from
+`/health/ready`; it no longer depends on the server's log wording. Both the API
+and console ports are published.
+
+Image updates now require changing the release/digest pin and passing CI.
+`ImageExt::with_tag` still provides an explicit override and replaces the whole
+selection, including the default digest.
