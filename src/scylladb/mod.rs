@@ -1,5 +1,5 @@
 use testcontainers::{
-    core::{ContainerPort, ContainerState, ExecCommand, ImageSelection, WaitFor},
+    core::{CmdWaitFor, ContainerPort, ContainerState, ExecCommand, ImageSelection, WaitFor},
     CopyTargetOptions, CopyToContainer, Image, TestcontainersError,
 };
 
@@ -7,11 +7,12 @@ const NAME: &str = "scylladb/scylla";
 const TAG: &str = "2025.1.0";
 const CQL_PORT: ContainerPort = ContainerPort::Tcp(9042);
 const HOST_ENTRYPOINT: &str = "/tmp/testcontainers-scylla-entrypoint.sh";
-const HOST_ADDRESS_FILE: &str = "/tmp/testcontainers-scylla-host-address";
+const HOST_ADDRESS_PIPE: &str = "/tmp/testcontainers-scylla-host-address.pipe";
 const HOST_ENTRYPOINT_SCRIPT: &[u8] = br#"#!/bin/sh
 set -eu
-while [ ! -s /tmp/testcontainers-scylla-host-address ]; do sleep 0.1; done
-read -r host_address < /tmp/testcontainers-scylla-host-address
+pipe=/tmp/testcontainers-scylla-host-address.pipe
+if [ ! -p "$pipe" ]; then mkfifo "$pipe"; fi
+read -r host_address < "$pipe"
 exec /docker-entrypoint.py --broadcast-rpc-address "$host_address" "$@"
 "#;
 
@@ -62,7 +63,8 @@ impl ScyllaDB {
     ///
     /// Resolves the published CQL endpoint during startup and configures ScyllaDB's
     /// `broadcast_rpc_address` before the service starts. Clients can use
-    /// `get_endpoint(9042)` without a driver-specific address translator.
+    /// `get_endpoint(9042)` without a driver-specific address translator. Startup
+    /// waits until a CQL query succeeds, including after a container restart.
     ///
     /// This mode is intended for a single node accessed through Docker's published
     /// port. Clients in another container may need the default container address
@@ -115,27 +117,35 @@ impl Image for ScyllaDB {
             .endpoint(CQL_PORT)
             .await
             .map_err(TestcontainersError::other)?;
-        // Publish the complete address file atomically so the entrypoint cannot read it early.
+        // A FIFO rendezvous supplies the address to this entrypoint invocation only.
+        // Write in the background so start() also works on an already running container.
         let command = vec![
             "sh".to_owned(),
             "-c".to_owned(),
             format!(
-                r#"printf '%s\n' "$1" > {HOST_ADDRESS_FILE}.tmp && mv {HOST_ADDRESS_FILE}.tmp {HOST_ADDRESS_FILE}"#
+                r#"set -eu
+while [ ! -p {HOST_ADDRESS_PIPE} ]; do sleep 0.1; done
+(printf '%s\n' "$1" > {HOST_ADDRESS_PIPE}) &
+writer=$!
+trap 'kill "$writer" 2>/dev/null || true; wait "$writer" 2>/dev/null || true' EXIT
+until cqlsh --connect-timeout=2 --request-timeout=2 -e 'SELECT release_version FROM system.local' >/dev/null 2>&1; do
+    sleep 0.2
+done"#
             ),
             "configure-scylla-host-access".to_owned(),
             endpoint.ip().to_string(),
         ];
-        Ok(vec![ExecCommand::new(command)
-            .with_container_ready_conditions(vec![
-                WaitFor::message_on_stderr("init - serving"),
-            ])])
+        // Probe the current process; historical container logs can match after a restart.
+        Ok(vec![
+            ExecCommand::new(command).with_cmd_ready_condition(CmdWaitFor::exit_code(0))
+        ])
     }
 }
 
 #[cfg(test)]
 mod tests {
     use scylla::client::{session::Session, session_builder::SessionBuilder};
-    use testcontainers::{core::CmdWaitFor, runners::AsyncRunner, GenericImage, ImageExt};
+    use testcontainers::{runners::AsyncRunner, GenericImage, ImageExt};
 
     use super::*;
 
@@ -197,6 +207,30 @@ mod tests {
             .await?;
         let stdout = String::from_utf8(result.stdout_to_vec().await?)?;
         assert!(stdout.contains("3.0.8"), "unexpected CQL result: {stdout}");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn scylladb_host_access_after_restart() -> Result<(), Box<dyn std::error::Error>> {
+        let instance = ScyllaDB::default()
+            .with_host_access()
+            .with_cmd(["--smp", "1"])
+            .start()
+            .await?;
+        // Starting an already running container must not leave a blocked FIFO writer.
+        instance.start().await?;
+        instance.stop().await?;
+        instance.start().await?;
+        let session = SessionBuilder::new()
+            .known_node_addr(instance.get_endpoint(9042).await?)
+            .build()
+            .await?;
+        let rows = session
+            .query_unpaged("SELECT release_version FROM system.local", &[])
+            .await?
+            .into_rows_result()?;
+        let (version,) = rows.single_row::<(String,)>()?;
+        assert_eq!(version, "3.0.8");
         Ok(())
     }
 }
