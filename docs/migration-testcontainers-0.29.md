@@ -115,9 +115,13 @@ require updating the digest and passing the integration tests.
 
 ## ScyllaDB client connections
 
-When connecting from the host, configure the Scylla driver's `address_translator`
-to map each node's advertised container address to its published endpoint.
-A contact point alone does not cover the connections the driver opens after
-reading cluster metadata. See the `ScyllaDB` example for a single node on the
-default bridge network. Use `get_endpoint(9042)` for the contact point so its
-IP address and mapped port belong to the same address family.
+Use `ScyllaDB::default().with_host_access()` when the client runs in the test
+process and connects through Docker's published port. The module configures
+ScyllaDB's advertised RPC address during startup. Connect using
+`get_endpoint(9042)`; a driver-specific address translator is not needed for
+this single-node setup.
+
+`ScyllaDB::default()` keeps advertising the container address for clients on
+the Docker network. Multi-node clusters need their own routing configuration.
+Construct the image with `ScyllaDB::default()` instead of the previously
+possible empty struct literal `ScyllaDB {}`.
