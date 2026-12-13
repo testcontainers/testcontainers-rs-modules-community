@@ -7,7 +7,7 @@
 //! See also the same image in the other Testcontainers projects:
 //! - Testcontainers for Go: <https://golang.testcontainers.org/modules/toxiproxy/>
 //! - Testcontainers for Java: <https://java.testcontainers.org/modules/toxiproxy/>
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use testcontainers_modules::{
@@ -77,13 +77,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error + 'static>> {
         .with_proxy_port(PROXY_PORT)
         .start()
         .await?;
-    let host = container.get_host().await?;
-    let api_port = container.get_host_port_ipv4(CONTROL_PORT).await?;
-    let proxy_port = container.get_host_port_ipv4(PROXY_PORT).await?;
-
-    let api = format!("http://{host}:{api_port}");
-    let through_proxy = format!("http://{host}:{proxy_port}");
-    let http = reqwest::Client::new();
+    let api = format!("http://{}", container.get_endpoint(CONTROL_PORT).await?);
+    let through_proxy = format!("http://{}", container.get_endpoint(PROXY_PORT).await?);
+    let http = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()?;
 
     // Create a proxy. For a self-contained example we proxy to Toxiproxy's own HTTP API, reachable
     // at localhost:8474 from inside the container. In real tests point `upstream` at another

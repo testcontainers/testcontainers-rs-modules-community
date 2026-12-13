@@ -1,15 +1,16 @@
 use testcontainers::{
-    core::{wait::HttpWaitStrategy, ContainerPort, WaitFor},
+    core::{wait::HttpWaitStrategy, ContainerPort, ImageSelection, WaitFor},
     Image,
 };
 
 const NAME: &str = "ghcr.io/shopify/toxiproxy";
 const TAG: &str = "2.12.0";
+const DIGEST: &str = "sha256:9378ed52a28bc50edc1350f936f518f31fa95f0d15917d6eb40b8e376d1a214e";
 
 /// Port of the Toxiproxy control (HTTP) API.
 ///
 /// Send requests here to create/update/delete proxies and toxics at runtime. Read the mapped host
-/// port with `get_host_port_ipv4` on the started container.
+/// endpoint with `get_endpoint(CONTROL_PORT)` on the started container.
 pub const CONTROL_PORT: ContainerPort = ContainerPort::Tcp(8474);
 
 /// Module to work with [`Toxiproxy`] inside of tests.
@@ -18,14 +19,15 @@ pub const CONTROL_PORT: ContainerPort = ContainerPort::Tcp(8474);
 /// bandwidth limits, timeouts, connection resets, ...) for resiliency and chaos testing. Proxies and
 /// their "toxics" are configured at runtime through an HTTP API exposed on [`CONTROL_PORT`] (`8474`).
 ///
-/// This module is based on the official [`Toxiproxy docker image`].
+/// This module pins the official [`Toxiproxy docker image`] at version 2.12.0
+/// and its multi-platform image digest.
 ///
 /// # Exposing proxy ports
 ///
 /// A proxy *listens* on a port chosen at runtime, but a port is only reachable from the host if it is
 /// published when the container starts. Declare each proxy port up front with
 /// [`Toxiproxy::with_proxy_port`], then create a matching proxy at runtime whose `listen` address is
-/// `0.0.0.0:<port>` and read the mapped host port with `get_host_port_ipv4(<port>)`.
+/// `0.0.0.0:<port>` and read its host endpoint with `get_endpoint(<port>)`.
 ///
 /// # Startup & readiness
 ///
@@ -40,12 +42,19 @@ pub const CONTROL_PORT: ContainerPort = ContainerPort::Tcp(8474);
 ///
 /// # Example
 /// ```
-/// use testcontainers_modules::{testcontainers::runners::SyncRunner, toxiproxy::Toxiproxy};
+/// use testcontainers_modules::{
+///     testcontainers::runners::AsyncRunner,
+///     toxiproxy::{Toxiproxy, CONTROL_PORT},
+/// };
 ///
-/// let toxiproxy = Toxiproxy::default().start().unwrap();
-/// let control_api_port = toxiproxy.get_host_port_ipv4(8474).unwrap();
+/// # #[tokio::main]
+/// # async fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// let toxiproxy = Toxiproxy::default().start().await?;
+/// let control_api = format!("http://{}", toxiproxy.get_endpoint(CONTROL_PORT).await?);
 ///
-/// // Talk to the Toxiproxy HTTP API at 127.0.0.1:{control_api_port} to create proxies and toxics.
+/// // Send requests to control_api to create proxies and toxics.
+/// # Ok(())
+/// # }
 /// ```
 ///
 /// # Controlling proxies and toxics
@@ -81,7 +90,7 @@ impl Toxiproxy {
     ///
     /// The port is exposed so Docker maps it to a host port, making proxies created on it reachable
     /// from the test. Create the matching proxy at runtime via the control API with
-    /// `listen = "0.0.0.0:<port>"`, then read the mapped host port with `get_host_port_ipv4(<port>)`.
+    /// `listen = "0.0.0.0:<port>"`, then read its host endpoint with `get_endpoint(<port>)`.
     pub fn with_proxy_port(mut self, port: u16) -> Self {
         self.exposed_ports.push(ContainerPort::Tcp(port));
         self
@@ -93,8 +102,11 @@ impl Image for Toxiproxy {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::TagAndDigest {
+            tag: TAG.into(),
+            digest: DIGEST.into(),
+        }
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
@@ -155,13 +167,11 @@ mod tests {
             .with_proxy_port(PROXY_PORT)
             .start()
             .await?;
-        let host = container.get_host().await?;
-        let api_port = container.get_host_port_ipv4(CONTROL_PORT).await?;
-        let proxy_port = container.get_host_port_ipv4(PROXY_PORT).await?;
-
-        let api = format!("http://{host}:{api_port}");
-        let through_proxy = format!("http://{host}:{proxy_port}");
-        let http = reqwest::Client::new();
+        let api = format!("http://{}", container.get_endpoint(CONTROL_PORT).await?);
+        let through_proxy = format!("http://{}", container.get_endpoint(PROXY_PORT).await?);
+        let http = reqwest::Client::builder()
+            .timeout(Duration::from_secs(10))
+            .build()?;
 
         // Create a proxy whose upstream is Toxiproxy's own control API, which is reachable at
         // localhost:8474 from inside the container. This keeps the test self-contained (no second
