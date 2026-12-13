@@ -69,6 +69,7 @@ rustfs = ["http_wait"]
 s3mock = ["http_wait"]
 solr = []
 surrealdb = []
+toxiproxy = ["http_wait"]
 trufflesuite_ganachecli = []
 victoria_metrics = []
 valkey = []
@@ -209,3 +210,7 @@ required-features = ["selenium"]
 [[example]]
 name = "fakecloud"
 required-features = ["fakecloud"]
+
+[[example]]
+name = "toxiproxy"
+required-features = ["toxiproxy"]
