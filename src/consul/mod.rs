@@ -1,6 +1,9 @@
 use std::{borrow::Cow, collections::BTreeMap};
 
-use testcontainers::{core::WaitFor, Image};
+use testcontainers::{
+    core::{ImageSelection, WaitFor},
+    Image,
+};
 
 const DEFAULT_IMAGE_NAME: &str = "hashicorp/consul";
 const DEFAULT_IMAGE_TAG: &str = "1.16.1";
@@ -59,8 +62,8 @@ impl Image for Consul {
         DEFAULT_IMAGE_NAME
     }
 
-    fn tag(&self) -> &str {
-        DEFAULT_IMAGE_TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(DEFAULT_IMAGE_TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

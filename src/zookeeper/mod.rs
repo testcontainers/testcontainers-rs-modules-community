@@ -1,6 +1,9 @@
 use std::borrow::Cow;
 
-use testcontainers::{core::WaitFor, Image};
+use testcontainers::{
+    core::{ImageSelection, WaitFor},
+    Image,
+};
 
 const NAME: &str = "bitnamilegacy/zookeeper";
 const TAG: &str = "3.9.0";
@@ -18,16 +21,7 @@ const TAG: &str = "3.9.0";
 ///     use testcontainers_modules::{testcontainers::runners::AsyncRunner, zookeeper};
 ///
 ///     let node = zookeeper::Zookeeper::default().start().await.unwrap();
-///     let zk_url = format!(
-///         "{}:{}",
-///         node.get_host().await.unwrap(),
-///         node.get_host_port_ipv4(2181).await.unwrap(),
-///     );
-///     let zk_socket_addr = tokio::net::lookup_host(&zk_url)
-///         .await
-///         .unwrap()
-///         .next()
-///         .unwrap();
+///     let zk_socket_addr = node.get_endpoint(2181).await.unwrap();
 ///
 ///     let (zk, default_watcher) = tokio_zookeeper::ZooKeeper::connect(&zk_socket_addr)
 ///         .await
@@ -55,14 +49,16 @@ impl Image for Zookeeper {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
         vec![
             WaitFor::message_on_stdout("Started AdminServer"),
             WaitFor::message_on_stdout("PrepRequestProcessor (sid:0) started"),
+            // Standalone startup initializes audit logging after the server is running.
+            WaitFor::message_on_stdout("ZooKeeper audit is"),
         ]
     }
 
@@ -77,7 +73,6 @@ impl Image for Zookeeper {
 mod tests {
     use futures::StreamExt;
     use rustls::crypto::CryptoProvider;
-    use tokio::net::lookup_host;
     use tokio_zookeeper::*;
 
     use crate::{testcontainers::runners::AsyncRunner, zookeeper::Zookeeper as ZookeeperImage};
@@ -87,19 +82,16 @@ mod tests {
     ) -> Result<(), Box<dyn std::error::Error + 'static>> {
         let _ = pretty_env_logger::try_init();
         if CryptoProvider::get_default().is_none() {
-            rustls::crypto::ring::default_provider()
+            rustls::crypto::aws_lc_rs::default_provider()
                 .install_default()
                 .expect("Error initializing rustls provider");
         }
 
         let node = ZookeeperImage::default().start().await?;
 
-        let host = node.get_host().await?;
-        let host_port = node.get_host_port_ipv4(2181).await?;
-        let zk_url = format!("{host}:{host_port}");
-        let zk_socket_addr = lookup_host(&zk_url).await?.next().unwrap();
+        let zk_socket_addr = node.get_endpoint(2181).await?;
 
-        let (zk, mut default_watcher) = ZooKeeper::connect(&zk_socket_addr).await.unwrap();
+        let (zk, mut default_watcher) = ZooKeeper::connect(&zk_socket_addr).await?;
 
         let path = "/test";
         let _stat = zk.watch().exists(path).await.expect("stat requested");

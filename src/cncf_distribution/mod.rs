@@ -1,4 +1,7 @@
-use testcontainers::{core::WaitFor, Image};
+use testcontainers::{
+    core::{ImageSelection, WaitFor},
+    Image,
+};
 
 const NAME: &str = "registry";
 const TAG: &str = "2";
@@ -39,8 +42,8 @@ impl Image for CncfDistribution {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
@@ -54,7 +57,8 @@ mod tests {
     use testcontainers::{
         bollard::{
             query_parameters::{
-                CreateImageOptionsBuilder, PushImageOptionsBuilder, RemoveImageOptions,
+                CreateImageOptionsBuilder, InspectImageOptions, PushImageOptionsBuilder,
+                RemoveImageOptions,
             },
             Docker,
         },
@@ -93,7 +97,7 @@ mod tests {
         // Push image, and then remove it
         let mut push_image = docker.push_image(
             image.name(),
-            Some(PushImageOptionsBuilder::new().tag(image.tag()).build()),
+            Some(PushImageOptionsBuilder::new().tag(image_tag).build()),
             None,
         );
         while let Some(x) = push_image.next().await {
@@ -110,7 +114,7 @@ mod tests {
             Some(
                 CreateImageOptionsBuilder::new()
                     .from_image(image.name())
-                    .tag(image.tag())
+                    .tag(image_tag)
                     .build(),
             ),
             None,
@@ -122,12 +126,12 @@ mod tests {
 
         assert_eq!(
             docker
-                .inspect_image(image.name())
+                .inspect_image(image.name(), None::<InspectImageOptions>)
                 .await
                 .unwrap()
                 .repo_tags
                 .unwrap()[0],
-            format!("{}:{}", image.name(), image.tag())
+            format!("{}:{}", image.name(), image_tag)
         );
 
         // clean-up

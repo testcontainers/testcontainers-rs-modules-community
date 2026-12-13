@@ -1,6 +1,9 @@
 use std::{borrow::Cow, collections::HashMap};
 
-use testcontainers::{core::WaitFor, Image};
+use testcontainers::{
+    core::{ImageSelection, WaitFor},
+    Image,
+};
 
 const NAME: &str = "crate";
 const TAG: &str = "5.10.6";
@@ -10,7 +13,7 @@ const TAG: &str = "5.10.6";
 ///
 /// Defaults are not modified:
 /// - `super_user`: `crate`
-/// - `password`: <empty>
+/// - `password`: empty
 /// - `pg_port`: `5432`
 /// - `http_port`: `4200`
 ///
@@ -66,8 +69,8 @@ impl Image for CrateDB {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

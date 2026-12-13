@@ -42,7 +42,8 @@ along with existing modules that are built on top of it! In addition, pay attent
 are exposed through `mod.rs` files and conditionally compiled as Cargo features. 
 
 - Ensure you have a proper feature configuration on `Cargo.toml` when adding a new module
-- Ensure you have declared pinned versions of Docker image tags for your module
+- Use a tested release for default images; reserve `latest` for explicit opt-in builders.
+- Prefer a multi-platform image-index digest together with the release tag, so retagging cannot silently change CI inputs. Check amd64 and arm64 support when updating these pins.
 - Consider providing a `Default` trait implementation for your `TestContainer` struct when applicable
 - Consider also using the `Builder` pattern when your `TestContainer` accepts several different env vars!
 - Ensure you have added proper `rustdocs` reflecting the image reference (e.g. to [docker-hub](hub.docker.com)) and examples of how to use your APIs.

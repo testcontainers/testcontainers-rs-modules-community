@@ -1,7 +1,7 @@
 use std::{borrow::Cow, collections::BTreeMap};
 
 use testcontainers::{
-    core::{wait::HttpWaitStrategy, ContainerPort, WaitFor},
+    core::{wait::HttpWaitStrategy, ContainerPort, ImageSelection, WaitFor},
     Image,
 };
 
@@ -63,8 +63,8 @@ impl Image for HashicorpVault {
         &self.name
     }
 
-    fn tag(&self) -> &str {
-        &self.tag
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(&self.tag)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

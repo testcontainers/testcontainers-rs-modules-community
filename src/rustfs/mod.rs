@@ -1,15 +1,23 @@
 use std::{borrow::Cow, collections::HashMap};
 
-use testcontainers::{core::WaitFor, Image};
+use testcontainers::{
+    core::{wait::HttpWaitStrategy, ContainerPort, ImageSelection, WaitFor},
+    Image,
+};
 
 const NAME: &str = "rustfs/rustfs";
-const TAG: &str = "latest";
+const TAG: &str = "1.0.7";
+const DIGEST: &str = "sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c";
 
-const API_PORT: u16 = 9000;
+const API_PORT: ContainerPort = ContainerPort::Tcp(9000);
+const CONSOLE_PORT: ContainerPort = ContainerPort::Tcp(9001);
 
 /// Module to work with [`RustFS`] inside of tests.
 ///
 /// Starts an instance of RustFS based on the official [`RustFS docker image`].
+/// The default pins version 1.0.7 and its multi-platform image digest, so upstream
+/// tag changes do not change test behavior. Override the selection explicitly
+/// with [`ImageExt::with_tag`](testcontainers::ImageExt::with_tag) when needed.
 ///
 /// RustFS is a high-performance object storage server compatible with Amazon S3 APIs.
 /// The container exposes port `9000` for API access and port `9001` for the web console by default.
@@ -35,7 +43,10 @@ pub struct RustFS {
 impl Default for RustFS {
     fn default() -> Self {
         let mut env_vars = HashMap::new();
-        env_vars.insert("RUSTFS_ADDRESS".to_owned(), format!(":{}", API_PORT));
+        env_vars.insert(
+            "RUSTFS_ADDRESS".to_owned(),
+            format!(":{}", API_PORT.as_u16()),
+        );
         env_vars.insert("RUSTFS_CONSOLE_ENABLE".to_owned(), "true".to_owned());
 
         Self { env_vars }
@@ -47,12 +58,19 @@ impl Image for RustFS {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::TagAndDigest {
+            tag: TAG.into(),
+            digest: DIGEST.into(),
+        }
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
-        vec![WaitFor::message_on_stdout("RustFS Http API:")]
+        vec![WaitFor::http(
+            HttpWaitStrategy::new("/health/ready")
+                .with_port(API_PORT)
+                .with_response_matcher(|response| response.status().as_u16() == 200),
+        )]
     }
 
     fn env_vars(
@@ -63,6 +81,10 @@ impl Image for RustFS {
 
     fn cmd(&self) -> impl IntoIterator<Item = impl Into<Cow<'_, str>>> {
         ["/data"]
+    }
+
+    fn expose_ports(&self) -> &[ContainerPort] {
+        &[API_PORT, CONSOLE_PORT]
     }
 }
 

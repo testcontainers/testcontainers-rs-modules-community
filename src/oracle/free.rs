@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use testcontainers::{
-    core::{ContainerPort, WaitFor},
+    core::{ContainerPort, ImageSelection, WaitFor},
     Image,
 };
 
@@ -50,8 +50,8 @@ impl Image for Oracle {
         DEFAULT_IMAGE_NAME
     }
 
-    fn tag(&self) -> &str {
-        DEFAULT_IMAGE_TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(DEFAULT_IMAGE_TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
