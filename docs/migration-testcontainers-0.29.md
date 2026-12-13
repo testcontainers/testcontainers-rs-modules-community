@@ -5,9 +5,9 @@ This update moves all community modules from core 0.28 to core 0.29. Use Rust **
 ## Dependency alignment
 
 Use `testcontainers_modules::testcontainers` for core types and traits. Both
-normal and development dependencies use crates.io `testcontainers = "0.29"`.
+normal and development dependencies use crates.io `testcontainers = "0.29.2"`.
 If you also depend on core directly, use the same compatible 0.29 version range.
-This allows patch releases such as 0.29.1 while keeping core types aligned.
+This allows patch releases such as 0.29.3 while keeping core types aligned.
 
 For the complete core API and behavior changes, see the
 [0.28 to 0.29 migration guide](https://github.com/testcontainers/testcontainers-rs/blob/main/docs/migration/0.28-to-0.29.md).
@@ -112,3 +112,22 @@ let request = MinIO::default()
 
 `with_tag` and `with_digest` replace the default digest selection. Image updates
 require updating the digest and passing the integration tests.
+
+## ScyllaDB client connections
+
+Use `ScyllaDB::default().with_host_access()` when the client runs in the test
+process and connects through Docker's published port. The module configures
+ScyllaDB's advertised RPC address during startup. Connect using
+`get_endpoint(9042)`; a driver-specific address translator is not needed for
+this single-node setup.
+
+For authenticated servers, supply the probe credentials with
+`with_readiness_credentials(username, password)` as well as configuring the
+server's authenticator. Host-access readiness has a 120-second limit on every
+start, including restarts; adjust it with `with_readiness_timeout(Duration)`.
+The initial runner's `with_startup_timeout` remains an additional limit.
+
+`ScyllaDB::default()` keeps advertising the container address for clients on
+the Docker network. Multi-node clusters need their own routing configuration.
+Construct the image with `ScyllaDB::default()` instead of the previously
+possible empty struct literal `ScyllaDB {}`.
