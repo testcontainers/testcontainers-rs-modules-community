@@ -1,8 +1,12 @@
-use std::{borrow::Cow, fmt};
+use std::{borrow::Cow, collections::HashMap, error::Error, fmt, net::SocketAddr};
 
+#[cfg(feature = "blocking")]
+use testcontainers::Container;
 use testcontainers::{
-    core::{wait::HttpWaitStrategy, ContainerPort, ImageSelection, WaitFor},
-    Image,
+    core::{
+        wait::HttpWaitStrategy, ContainerPort, EndpointError, ExecCommand, ImageSelection, WaitFor,
+    },
+    ContainerAsync, Image, TestcontainersError,
 };
 
 const NAME: &str = "rustfs/rustfs";
@@ -255,6 +259,451 @@ impl Image for RustFS {
 
     fn expose_ports(&self) -> &[ContainerPort] {
         &[API_PORT, CONSOLE_PORT]
+    }
+}
+
+/// Connection settings read from a running RustFS container.
+///
+/// The values come from the container's effective environment, so they include
+/// overrides set with [`ImageExt::with_env_var`](testcontainers::ImageExt::with_env_var)
+/// as well as the typed [`RustFS`] settings:
+///
+/// - The API and console ports come from `RUSTFS_ADDRESS` and `RUSTFS_CONSOLE_ADDRESS`.
+/// - Each key comes from `RUSTFS_ACCESS_KEY` or `RUSTFS_SECRET_KEY`, or the file named
+///   by its `_FILE` variant. The fallbacks are `RUSTFS_ROOT_USER`/`RUSTFS_ROOT_PASSWORD`,
+///   then `MINIO_ROOT_USER`/`MINIO_ROOT_PASSWORD`, then the built-in `rustfsadmin`.
+/// - The region comes from `RUSTFS_REGION`.
+/// - The console is reported when `RUSTFS_CONSOLE_ENABLE` is true and its port is
+///   published. A container that publishes only the S3 port has no console endpoint.
+///
+/// The environment and any credential files are read by running `cat` in the container.
+///
+/// Endpoints use [`ContainerAsync::get_endpoint`], so they hold a concrete IPv4 or
+/// IPv6 address. They always use `http`; TLS configured with `RUSTFS_TLS_PATH` is
+/// not detected. Configure S3 clients for path-style addressing unless server
+/// domains are set.
+///
+/// # Example
+/// ```
+/// use testcontainers_modules::{
+///     rustfs::{RustFS, RustFSConnectionInfo},
+///     testcontainers::runners::AsyncRunner,
+/// };
+///
+/// # #[tokio::main]
+/// # async fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// let rustfs_instance = RustFS::default()
+///     .with_credentials("test-access-key", "test-secret-key")
+///     .start()
+///     .await?;
+/// let connection = RustFSConnectionInfo::from_async_container(&rustfs_instance).await?;
+/// assert_eq!(connection.credentials().access_key(), "test-access-key");
+///
+/// // Configure an S3 client with connection.s3_endpoint(), connection.credentials(),
+/// // connection.region(), and path-style addressing.
+/// # Ok(())
+/// # }
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RustFSConnectionInfo {
+    s3_endpoint: String,
+    console_endpoint: Option<String>,
+    credentials: RustFSCredentials,
+    region: String,
+}
+
+impl RustFSConnectionInfo {
+    /// Reads connection settings from an asynchronously started RustFS container.
+    pub async fn from_async_container(
+        container: &ContainerAsync<RustFS>,
+    ) -> Result<Self, RustFSConnectionError> {
+        let environ = exec_stdout_async(container, ["cat", "/proc/1/environ"]).await?;
+        let settings = Settings::from_env(&parse_environ(&environ))?;
+
+        let access_key = match settings.access_key.file() {
+            Some((variable, path)) => {
+                let contents = exec_stdout_async(container, ["cat", path]).await?;
+                read_key_file(variable, path, &contents)?
+            }
+            None => settings.access_key.value_or(DEFAULT_ACCESS_KEY),
+        };
+        let secret_key = match settings.secret_key.file() {
+            Some((variable, path)) => {
+                let contents = exec_stdout_async(container, ["cat", path]).await?;
+                read_key_file(variable, path, &contents)?
+            }
+            None => settings.secret_key.value_or(DEFAULT_SECRET_KEY),
+        };
+
+        let s3_endpoint = container.get_endpoint(settings.api_port).await?;
+        let console_endpoint = match settings.console_port {
+            Some(port) => published(container.get_endpoint(port).await)?,
+            None => None,
+        };
+
+        Ok(Self::new(
+            s3_endpoint,
+            console_endpoint,
+            access_key,
+            secret_key,
+            settings.region,
+        ))
+    }
+
+    /// Reads connection settings from a synchronously started RustFS container.
+    #[cfg(feature = "blocking")]
+    pub fn from_container(container: &Container<RustFS>) -> Result<Self, RustFSConnectionError> {
+        let environ = exec_stdout_sync(container, ["cat", "/proc/1/environ"])?;
+        let settings = Settings::from_env(&parse_environ(&environ))?;
+
+        let access_key = match settings.access_key.file() {
+            Some((variable, path)) => {
+                let contents = exec_stdout_sync(container, ["cat", path])?;
+                read_key_file(variable, path, &contents)?
+            }
+            None => settings.access_key.value_or(DEFAULT_ACCESS_KEY),
+        };
+        let secret_key = match settings.secret_key.file() {
+            Some((variable, path)) => {
+                let contents = exec_stdout_sync(container, ["cat", path])?;
+                read_key_file(variable, path, &contents)?
+            }
+            None => settings.secret_key.value_or(DEFAULT_SECRET_KEY),
+        };
+
+        let s3_endpoint = container.get_endpoint(settings.api_port)?;
+        let console_endpoint = match settings.console_port {
+            Some(port) => published(container.get_endpoint(port))?,
+            None => None,
+        };
+
+        Ok(Self::new(
+            s3_endpoint,
+            console_endpoint,
+            access_key,
+            secret_key,
+            settings.region,
+        ))
+    }
+
+    fn new(
+        s3_endpoint: SocketAddr,
+        console_endpoint: Option<SocketAddr>,
+        access_key: String,
+        secret_key: String,
+        region: String,
+    ) -> Self {
+        Self {
+            s3_endpoint: http_url(s3_endpoint),
+            console_endpoint: console_endpoint.map(http_url),
+            credentials: RustFSCredentials::new(access_key, secret_key),
+            region,
+        }
+    }
+
+    /// Returns the S3 API endpoint, for example `http://127.0.0.1:32768`.
+    pub fn s3_endpoint(&self) -> &str {
+        &self.s3_endpoint
+    }
+
+    /// Returns the web console endpoint, or `None` when the console is disabled
+    /// or its port is not published.
+    pub fn console_endpoint(&self) -> Option<&str> {
+        self.console_endpoint.as_deref()
+    }
+
+    /// Returns the credentials the server accepts.
+    pub fn credentials(&self) -> &RustFSCredentials {
+        &self.credentials
+    }
+
+    /// Returns the region the server reports.
+    pub fn region(&self) -> &str {
+        &self.region
+    }
+}
+
+/// An error returned when connection settings cannot be read from a RustFS container.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum RustFSConnectionError {
+    /// The container could not be inspected or a command could not be run in it.
+    Container(TestcontainersError),
+    /// A published endpoint could not be determined.
+    Endpoint(EndpointError),
+    /// A command run in the container to read its settings failed.
+    Exec {
+        /// The command that failed.
+        command: String,
+        /// The command's exit code.
+        exit_code: i64,
+        /// The command's standard error output.
+        stderr: String,
+    },
+    /// An environment variable holds a value RustFS cannot use.
+    InvalidSetting {
+        /// The environment variable.
+        variable: &'static str,
+        /// Why the value cannot be used.
+        reason: String,
+    },
+}
+
+impl fmt::Display for RustFSConnectionError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Container(error) => write!(formatter, "failed to inspect container: {error}"),
+            Self::Endpoint(error) => write!(formatter, "failed to resolve endpoint: {error}"),
+            Self::Exec {
+                command,
+                exit_code,
+                stderr,
+            } => write!(
+                formatter,
+                "`{command}` exited with code {exit_code}: {}",
+                stderr.trim()
+            ),
+            Self::InvalidSetting { variable, reason } => {
+                write!(formatter, "invalid {variable}: {reason}")
+            }
+        }
+    }
+}
+
+impl Error for RustFSConnectionError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Container(error) => Some(error),
+            Self::Endpoint(error) => Some(error),
+            Self::Exec { .. } | Self::InvalidSetting { .. } => None,
+        }
+    }
+}
+
+impl From<TestcontainersError> for RustFSConnectionError {
+    fn from(error: TestcontainersError) -> Self {
+        Self::Container(error)
+    }
+}
+
+impl From<EndpointError> for RustFSConnectionError {
+    fn from(error: EndpointError) -> Self {
+        Self::Endpoint(error)
+    }
+}
+
+/// Where the server reads one of its root credentials from.
+#[derive(Debug, PartialEq, Eq)]
+enum KeySource {
+    Value(String),
+    File {
+        variable: &'static str,
+        path: String,
+    },
+    Default,
+}
+
+impl KeySource {
+    /// Resolves the source the way RustFS does. A `_FILE` path has to be read separately.
+    fn from_env(
+        env: &HashMap<String, String>,
+        variable: &'static str,
+        file_variable: &'static str,
+        aliases: [&'static str; 2],
+    ) -> Result<Self, RustFSConnectionError> {
+        if let Some(value) = env.get(variable) {
+            return non_empty(variable, value).map(Self::Value);
+        }
+        if let Some(path) = env.get(file_variable) {
+            return Ok(Self::File {
+                variable: file_variable,
+                path: path.clone(),
+            });
+        }
+        for alias in aliases {
+            if let Some(value) = env.get(alias) {
+                return non_empty(alias, value).map(Self::Value);
+            }
+        }
+        Ok(Self::Default)
+    }
+
+    /// Returns the variable and path to read when the key comes from a file.
+    fn file(&self) -> Option<(&'static str, &str)> {
+        match self {
+            Self::File { variable, path } => Some((variable, path.as_str())),
+            Self::Value(_) | Self::Default => None,
+        }
+    }
+
+    /// Returns the key for a source that is not a file.
+    fn value_or(&self, default: &str) -> String {
+        match self {
+            Self::Value(value) => value.clone(),
+            Self::File { .. } | Self::Default => default.to_owned(),
+        }
+    }
+}
+
+/// Settings resolved from the container environment.
+#[derive(Debug, PartialEq, Eq)]
+struct Settings {
+    api_port: ContainerPort,
+    console_port: Option<ContainerPort>,
+    access_key: KeySource,
+    secret_key: KeySource,
+    region: String,
+}
+
+impl Settings {
+    fn from_env(env: &HashMap<String, String>) -> Result<Self, RustFSConnectionError> {
+        let api_port = address_port(env, "RUSTFS_ADDRESS", API_PORT)?;
+        let console_port = if env
+            .get("RUSTFS_CONSOLE_ENABLE")
+            .is_some_and(|value| is_truthy(value))
+        {
+            Some(address_port(env, "RUSTFS_CONSOLE_ADDRESS", CONSOLE_PORT)?)
+        } else {
+            None
+        };
+        Ok(Self {
+            api_port,
+            console_port,
+            access_key: KeySource::from_env(
+                env,
+                "RUSTFS_ACCESS_KEY",
+                "RUSTFS_ACCESS_KEY_FILE",
+                ["RUSTFS_ROOT_USER", "MINIO_ROOT_USER"],
+            )?,
+            secret_key: KeySource::from_env(
+                env,
+                "RUSTFS_SECRET_KEY",
+                "RUSTFS_SECRET_KEY_FILE",
+                ["RUSTFS_ROOT_PASSWORD", "MINIO_ROOT_PASSWORD"],
+            )?,
+            region: env
+                .get("RUSTFS_REGION")
+                .map(|region| region.trim())
+                .filter(|region| !region.is_empty())
+                .unwrap_or(DEFAULT_REGION)
+                .to_owned(),
+        })
+    }
+}
+
+/// Reads the container port from an `[host]:port` listener address.
+fn address_port(
+    env: &HashMap<String, String>,
+    variable: &'static str,
+    default: ContainerPort,
+) -> Result<ContainerPort, RustFSConnectionError> {
+    let Some(address) = env.get(variable) else {
+        return Ok(default);
+    };
+    address
+        .trim()
+        .rsplit_once(':')
+        .and_then(|(_, port)| port.parse::<u16>().ok())
+        .map(ContainerPort::Tcp)
+        .ok_or_else(|| RustFSConnectionError::InvalidSetting {
+            variable,
+            reason: format!("expected `[host]:port`, found `{address}`"),
+        })
+}
+
+/// Matches how RustFS reads boolean flags from the environment.
+fn is_truthy(value: &str) -> bool {
+    !matches!(
+        value.trim().to_ascii_lowercase().as_str(),
+        "" | "0" | "f" | "false" | "n" | "no" | "off"
+    )
+}
+
+fn non_empty(variable: &'static str, value: &str) -> Result<String, RustFSConnectionError> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Err(RustFSConnectionError::InvalidSetting {
+            variable,
+            reason: "the value is empty".to_owned(),
+        });
+    }
+    Ok(value.to_owned())
+}
+
+fn read_key_file(
+    variable: &'static str,
+    path: &str,
+    contents: &[u8],
+) -> Result<String, RustFSConnectionError> {
+    let contents =
+        std::str::from_utf8(contents).map_err(|_| RustFSConnectionError::InvalidSetting {
+            variable,
+            reason: format!("`{path}` is not valid UTF-8"),
+        })?;
+    non_empty(variable, contents)
+}
+
+fn parse_environ(environ: &[u8]) -> HashMap<String, String> {
+    environ
+        .split(|byte| *byte == 0)
+        .filter_map(|entry| {
+            let entry = String::from_utf8_lossy(entry);
+            let (name, value) = entry.split_once('=')?;
+            Some((name.to_owned(), value.to_owned()))
+        })
+        .collect()
+}
+
+/// Treats an unpublished port as absent and passes other errors through.
+fn published(
+    endpoint: Result<SocketAddr, EndpointError>,
+) -> Result<Option<SocketAddr>, RustFSConnectionError> {
+    match endpoint {
+        Ok(address) => Ok(Some(address)),
+        Err(EndpointError::PortNotPublished { .. }) => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn http_url(address: SocketAddr) -> String {
+    format!("http://{address}")
+}
+
+async fn exec_stdout_async<const N: usize>(
+    container: &ContainerAsync<RustFS>,
+    command: [&str; N],
+) -> Result<Vec<u8>, RustFSConnectionError> {
+    let mut result = container.exec(ExecCommand::new(command)).await?;
+    let stdout = result.stdout_to_vec().await?;
+    let stderr = result.stderr_to_vec().await?;
+    check_exit(&command, result.exit_code().await?, stderr)?;
+    Ok(stdout)
+}
+
+#[cfg(feature = "blocking")]
+fn exec_stdout_sync<const N: usize>(
+    container: &Container<RustFS>,
+    command: [&str; N],
+) -> Result<Vec<u8>, RustFSConnectionError> {
+    let mut result = container.exec(ExecCommand::new(command))?;
+    let stdout = result.stdout_to_vec()?;
+    let stderr = result.stderr_to_vec()?;
+    check_exit(&command, result.exit_code()?, stderr)?;
+    Ok(stdout)
+}
+
+fn check_exit(
+    command: &[&str],
+    exit_code: Option<i64>,
+    stderr: Vec<u8>,
+) -> Result<(), RustFSConnectionError> {
+    match exit_code {
+        Some(0) | None => Ok(()),
+        Some(exit_code) => Err(RustFSConnectionError::Exec {
+            command: command.join(" "),
+            exit_code,
+            stderr: String::from_utf8_lossy(&stderr).into_owned(),
+        }),
     }
 }
 
@@ -525,6 +974,295 @@ mod tests {
         let response = http.get(request.uri()).send().await?;
         assert_eq!(response.status(), reqwest::StatusCode::OK);
         assert_eq!(response.text().await?, "Hello virtual host");
+        Ok(())
+    }
+
+    fn env(pairs: &[(&str, &str)]) -> HashMap<String, String> {
+        pairs
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn settings_default_to_the_typed_configuration() -> Result<(), RustFSConnectionError> {
+        let settings = Settings::from_env(&env_map(&RustFS::default()))?;
+        assert_eq!(
+            settings,
+            Settings {
+                api_port: API_PORT,
+                console_port: Some(CONSOLE_PORT),
+                access_key: KeySource::Default,
+                secret_key: KeySource::Default,
+                region: DEFAULT_REGION.to_owned(),
+            }
+        );
+
+        let typed = RustFS::default()
+            .with_credentials("typed-access", "typed-secret")
+            .with_region("eu-west-1")
+            .with_console_enabled(false);
+        let settings = Settings::from_env(&env_map(&typed))?;
+        assert_eq!(settings.console_port, None);
+        assert_eq!(
+            settings.access_key,
+            KeySource::Value("typed-access".to_owned())
+        );
+        assert_eq!(
+            settings.secret_key,
+            KeySource::Value("typed-secret".to_owned())
+        );
+        assert_eq!(settings.region, "eu-west-1");
+        Ok(())
+    }
+
+    #[test]
+    fn settings_follow_environment_overrides() -> Result<(), RustFSConnectionError> {
+        let settings = Settings::from_env(&env(&[
+            ("RUSTFS_ADDRESS", "[::]:9100"),
+            ("RUSTFS_CONSOLE_ADDRESS", "0.0.0.0:9101"),
+            ("RUSTFS_CONSOLE_ENABLE", "TRUE"),
+            ("RUSTFS_ACCESS_KEY_FILE", "/run/secrets/access"),
+            ("RUSTFS_ROOT_USER", "root-user"),
+            ("RUSTFS_ROOT_PASSWORD", "root-password"),
+            ("MINIO_ROOT_PASSWORD", "minio-password"),
+            ("RUSTFS_REGION", "ap-south-1"),
+        ]))?;
+        assert_eq!(settings.api_port, ContainerPort::Tcp(9100));
+        assert_eq!(settings.console_port, Some(ContainerPort::Tcp(9101)));
+        assert_eq!(
+            settings.access_key,
+            KeySource::File {
+                variable: "RUSTFS_ACCESS_KEY_FILE",
+                path: "/run/secrets/access".to_owned(),
+            }
+        );
+        assert_eq!(
+            settings.secret_key,
+            KeySource::Value("root-password".to_owned())
+        );
+        assert_eq!(settings.region, "ap-south-1");
+
+        let settings = Settings::from_env(&env(&[
+            ("RUSTFS_ACCESS_KEY", " direct-key "),
+            ("RUSTFS_ROOT_USER", "root-user"),
+            ("MINIO_ROOT_PASSWORD", "minio-password"),
+            ("RUSTFS_CONSOLE_ENABLE", "off"),
+        ]))?;
+        assert_eq!(settings.api_port, API_PORT);
+        assert_eq!(settings.console_port, None);
+        assert_eq!(
+            settings.access_key,
+            KeySource::Value("direct-key".to_owned())
+        );
+        assert_eq!(
+            settings.secret_key,
+            KeySource::Value("minio-password".to_owned())
+        );
+        assert_eq!(settings.region, DEFAULT_REGION);
+        Ok(())
+    }
+
+    #[test]
+    fn settings_reject_unusable_values() {
+        for (variable, value) in [
+            ("RUSTFS_ADDRESS", "9000"),
+            ("RUSTFS_ADDRESS", ":api"),
+            ("RUSTFS_ACCESS_KEY", "  "),
+            ("MINIO_ROOT_PASSWORD", ""),
+        ] {
+            let error = Settings::from_env(&env(&[(variable, value)])).unwrap_err();
+            assert!(
+                matches!(
+                    error,
+                    RustFSConnectionError::InvalidSetting { variable: reported, .. }
+                        if reported == variable
+                ),
+                "{variable}={value:?} gave {error}"
+            );
+        }
+        // The console address is only read when the console is enabled.
+        assert!(Settings::from_env(&env(&[("RUSTFS_CONSOLE_ADDRESS", "bad")])).is_ok());
+    }
+
+    #[test]
+    fn helpers_parse_container_output() {
+        assert_eq!(
+            parse_environ(b"RUSTFS_ADDRESS=:9000\0RUSTFS_SERVER_DOMAINS=a=b\0\0"),
+            env(&[
+                ("RUSTFS_ADDRESS", ":9000"),
+                ("RUSTFS_SERVER_DOMAINS", "a=b")
+            ])
+        );
+        assert_eq!(
+            read_key_file("RUSTFS_SECRET_KEY_FILE", "/secret", b"file-secret\r\n").unwrap(),
+            "file-secret"
+        );
+        assert!(read_key_file("RUSTFS_SECRET_KEY_FILE", "/secret", b"\n").is_err());
+        assert_eq!(http_url("[::1]:9000".parse().unwrap()), "http://[::1]:9000");
+        assert_eq!(
+            http_url("127.0.0.1:9000".parse().unwrap()),
+            "http://127.0.0.1:9000"
+        );
+        assert_eq!(
+            published(Err(EndpointError::PortNotPublished { port: CONSOLE_PORT })).unwrap(),
+            None
+        );
+        assert!(is_truthy("1") && is_truthy("yes") && !is_truthy("False") && !is_truthy(""));
+    }
+
+    async fn assert_s3_access(
+        connection: &RustFSConnectionInfo,
+    ) -> Result<(), Box<dyn std::error::Error + 'static>> {
+        let client = build_s3_client(
+            connection.s3_endpoint(),
+            connection.credentials().access_key(),
+            connection.credentials().secret_key(),
+            connection.region(),
+        )
+        .await;
+        client.list_buckets().send().await?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn connection_info_reflects_typed_settings(
+    ) -> Result<(), Box<dyn std::error::Error + 'static>> {
+        let node = RustFS::default()
+            .with_credentials("info-access-key", "info-secret-key")
+            .with_region("eu-west-1")
+            .start()
+            .await?;
+        let connection = RustFSConnectionInfo::from_async_container(&node).await?;
+
+        assert_eq!(
+            connection.s3_endpoint(),
+            format!("http://{}", node.get_endpoint(API_PORT).await?)
+        );
+        assert_eq!(
+            connection.console_endpoint(),
+            Some(format!("http://{}", node.get_endpoint(CONSOLE_PORT).await?).as_str())
+        );
+        assert_eq!(
+            connection.credentials(),
+            &RustFSCredentials::new("info-access-key", "info-secret-key")
+        );
+        assert_eq!(connection.region(), "eu-west-1");
+        assert_s3_access(&connection).await
+    }
+
+    #[tokio::test]
+    async fn connection_info_uses_environment_overrides(
+    ) -> Result<(), Box<dyn std::error::Error + 'static>> {
+        let node = RustFS::default()
+            .with_credentials("typed-access-key", "typed-secret-key")
+            .with_env_var("RUSTFS_ACCESS_KEY", "override-access-key")
+            .with_env_var("RUSTFS_SECRET_KEY", "override-secret-key")
+            .with_env_var("RUSTFS_REGION", "ap-south-1")
+            .with_env_var("RUSTFS_CONSOLE_ENABLE", "false")
+            .start()
+            .await?;
+        let connection = RustFSConnectionInfo::from_async_container(&node).await?;
+
+        assert_eq!(
+            connection.credentials(),
+            &RustFSCredentials::new("override-access-key", "override-secret-key")
+        );
+        assert_eq!(connection.region(), "ap-south-1");
+        assert_eq!(connection.console_endpoint(), None);
+        assert_s3_access(&connection).await
+    }
+
+    #[tokio::test]
+    async fn connection_info_reads_credential_files(
+    ) -> Result<(), Box<dyn std::error::Error + 'static>> {
+        let node = RustFS::default()
+            .with_copy_to(
+                "/run/secrets/rustfs_access_key",
+                b"file-access-key\n".to_vec(),
+            )
+            .with_copy_to(
+                "/run/secrets/rustfs_secret_key",
+                b"file-secret-key\n".to_vec(),
+            )
+            .with_env_var("RUSTFS_ACCESS_KEY_FILE", "/run/secrets/rustfs_access_key")
+            .with_env_var("RUSTFS_SECRET_KEY_FILE", "/run/secrets/rustfs_secret_key")
+            .start()
+            .await?;
+        let connection = RustFSConnectionInfo::from_async_container(&node).await?;
+
+        assert_eq!(
+            connection.credentials(),
+            &RustFSCredentials::new("file-access-key", "file-secret-key")
+        );
+        assert_s3_access(&connection).await
+    }
+
+    #[tokio::test]
+    async fn connection_info_reads_credential_aliases(
+    ) -> Result<(), Box<dyn std::error::Error + 'static>> {
+        let node = RustFS::default()
+            .with_env_var("MINIO_ROOT_USER", "minio-user")
+            .with_env_var("MINIO_ROOT_PASSWORD", "minio-password")
+            .start()
+            .await?;
+        let connection = RustFSConnectionInfo::from_async_container(&node).await?;
+
+        assert_eq!(
+            connection.credentials(),
+            &RustFSCredentials::new("minio-user", "minio-password")
+        );
+        assert_s3_access(&connection).await
+    }
+
+    #[tokio::test]
+    async fn connection_info_without_published_console(
+    ) -> Result<(), Box<dyn std::error::Error + 'static>> {
+        let host_port = std::net::TcpListener::bind("127.0.0.1:0")?
+            .local_addr()?
+            .port();
+        let node = RustFS::default()
+            .with_mapped_port(host_port, API_PORT)
+            .start()
+            .await?;
+        assert!(node.image().console_enabled());
+        assert!(matches!(
+            node.get_endpoint(CONSOLE_PORT).await,
+            Err(EndpointError::PortNotPublished { .. })
+        ));
+
+        let connection = RustFSConnectionInfo::from_async_container(&node).await?;
+        assert_eq!(connection.console_endpoint(), None);
+        assert_eq!(
+            connection.s3_endpoint(),
+            format!("http://{}", node.get_endpoint(API_PORT).await?)
+        );
+        assert_s3_access(&connection).await
+    }
+
+    #[cfg(feature = "blocking")]
+    #[test]
+    fn connection_info_from_sync_container() -> Result<(), Box<dyn std::error::Error + 'static>> {
+        use testcontainers::runners::SyncRunner;
+
+        let node = SyncRunner::start(
+            RustFS::default().with_credentials("sync-access-key", "sync-secret-key"),
+        )?;
+        let connection = RustFSConnectionInfo::from_container(&node)?;
+        assert_eq!(
+            connection.s3_endpoint(),
+            format!("http://{}", node.get_endpoint(API_PORT)?)
+        );
+        assert!(connection.console_endpoint().is_some());
+        assert_eq!(
+            connection.credentials(),
+            &RustFSCredentials::new("sync-access-key", "sync-secret-key")
+        );
+        assert_eq!(connection.region(), DEFAULT_REGION);
+
+        let status =
+            reqwest::blocking::get(format!("{}/health/ready", connection.s3_endpoint()))?.status();
+        assert_eq!(status, reqwest::StatusCode::OK);
         Ok(())
     }
 
