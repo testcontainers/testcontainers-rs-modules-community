@@ -1,7 +1,9 @@
 use std::{borrow::Cow, collections::BTreeMap};
 
 use testcontainers::{
-    core::{CmdWaitFor, ContainerPort, ContainerState, ExecCommand, Mount, WaitFor},
+    core::{
+        CmdWaitFor, ContainerPort, ContainerState, ExecCommand, ImageSelection, Mount, WaitFor,
+    },
     Image, TestcontainersError,
 };
 
@@ -94,8 +96,8 @@ impl Image for Pulsar {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

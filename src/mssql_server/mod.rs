@@ -1,6 +1,9 @@
 use std::{borrow::Cow, collections::HashMap};
 
-use testcontainers::{core::WaitFor, Image};
+use testcontainers::{
+    core::{ImageSelection, WaitFor},
+    Image,
+};
 
 /// [Microsoft SQL Server](https://www.microsoft.com/en-us/sql-server) module
 /// for [testcontainers](https://crates.io/crates/testcontainers).
@@ -59,7 +62,7 @@ impl MssqlServer {
     const NAME: &'static str = "mcr.microsoft.com/mssql/server";
     const TAG: &'static str = "2022-CU14-ubuntu-22.04";
     /// Default Password for `MSSQL_SA_PASSWORD`.
-    /// If you want to set your own password, please use [`with_sa_password`]
+    /// If you want to set your own password, please use [`Self::with_sa_password`]
     pub const DEFAULT_SA_PASSWORD: &'static str = "yourStrong(!)Password";
 
     /// Sets the password as `MSSQL_SA_PASSWORD`.
@@ -97,8 +100,8 @@ impl Image for MssqlServer {
         Self::NAME
     }
 
-    fn tag(&self) -> &str {
-        Self::TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(Self::TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

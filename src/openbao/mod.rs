@@ -1,25 +1,33 @@
 use std::{borrow::Cow, collections::BTreeMap};
 
 use testcontainers::{
-    core::{wait::HttpWaitStrategy, ContainerPort, WaitFor},
+    core::{wait::HttpWaitStrategy, ContainerPort, ImageSelection, WaitFor},
     Image,
 };
 
 const DEFAULT_IMAGE_NAME: &str = "quay.io/openbao/openbao";
 const DEFAULT_IMAGE_TAG: &str = "2.5.5";
+const DEFAULT_IMAGE_DIGEST: &str =
+    "sha256:6150c4a6b62067db6141c8da7a6a6b5763f4f47c315343d0c848b40fecdfd452";
+const API_PORT: ContainerPort = ContainerPort::Tcp(8200);
 
 /// Module to work with [`OpenBao`] inside of tests.
 ///
-/// This module is based on the official [`OpenBao container image`].
+/// Starts an in-memory dev server with root token `root`, using the official
+/// [`OpenBao container image`] at version 2.5.5 pinned by its multi-platform digest.
 ///
 /// # Example
 /// ```
-/// use testcontainers_modules::{openbao, testcontainers::runners::SyncRunner};
+/// use testcontainers_modules::{openbao::OpenBao, testcontainers::runners::AsyncRunner};
 ///
-/// let openbao = openbao::OpenBao::default().start().unwrap();
-/// let http_port = openbao.get_host_port_ipv4(8200).unwrap();
+/// # #[tokio::main]
+/// # async fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// let openbao = OpenBao::default().start().await?;
+/// let endpoint = format!("http://{}", openbao.get_endpoint(8200).await?);
 ///
-/// // do something with the running OpenBao instance..
+/// // Connect to endpoint with token "root".
+/// # Ok(())
+/// # }
 /// ```
 ///
 /// [`OpenBao`]: https://github.com/openbao/openbao
@@ -27,49 +35,36 @@ const DEFAULT_IMAGE_TAG: &str = "2.5.5";
 /// [`OpenBao commands`]: https://openbao.org/docs/commands/
 #[derive(Debug, Clone)]
 pub struct OpenBao {
-    name: String,
-    tag: String,
     env_vars: BTreeMap<String, String>,
 }
 
 impl Default for OpenBao {
-    /**
-     * Starts an in-memory instance in dev mode, with root token set to "root".
-     * Obviously not to be emulated in production.
-     */
     fn default() -> Self {
         let mut env_vars = BTreeMap::new();
         env_vars.insert("BAO_DEV_ROOT_TOKEN_ID".to_string(), "root".to_string());
-        OpenBao::new(
-            DEFAULT_IMAGE_NAME.to_string(),
-            DEFAULT_IMAGE_TAG.to_string(),
-            env_vars,
-        )
-    }
-}
-
-impl OpenBao {
-    fn new(name: String, tag: String, env_vars: BTreeMap<String, String>) -> Self {
-        OpenBao {
-            name,
-            tag,
-            env_vars,
-        }
+        Self { env_vars }
     }
 }
 
 impl Image for OpenBao {
     fn name(&self) -> &str {
-        &self.name
+        DEFAULT_IMAGE_NAME
     }
 
-    fn tag(&self) -> &str {
-        &self.tag
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::TagAndDigest {
+            tag: DEFAULT_IMAGE_TAG.into(),
+            digest: DEFAULT_IMAGE_DIGEST.into(),
+        }
+    }
+
+    fn expose_ports(&self) -> &[ContainerPort] {
+        &[API_PORT]
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
-        let http_strategy = HttpWaitStrategy::new("v1/sys/health")
-            .with_port(ContainerPort::Tcp(8200))
+        let http_strategy = HttpWaitStrategy::new("/v1/sys/health")
+            .with_port(API_PORT)
             .with_response_matcher(|resp| resp.status().as_u16() == 200);
         vec![WaitFor::http(http_strategy)]
     }
@@ -101,18 +96,17 @@ mod tests {
 
     #[tokio::test]
     async fn openbao_secret_set_and_read() -> Result<(), Box<dyn std::error::Error + 'static>> {
-        let openbao = OpenBao::default().start().await.unwrap();
-        let endpoint = format!("http://0.0.0.0:{}", openbao.get_host_port_ipv4(8200).await?);
+        let openbao = OpenBao::default().start().await?;
+        let endpoint = format!("http://{}", openbao.get_endpoint(API_PORT).await?);
 
         // Create a client
         let client = VaultClient::new(
             VaultClientSettingsBuilder::default()
                 .address(endpoint)
                 .token("root")
-                .build()
-                .unwrap(),
-        )
-        .unwrap();
+                .timeout(Some(std::time::Duration::from_secs(10)))
+                .build()?,
+        )?;
 
         let secret = MySecret {
             key: "super".to_string(),
@@ -120,7 +114,7 @@ mod tests {
         };
         kv2::set(&client, "secret", "mysecret", &secret).await?;
 
-        let secret: MySecret = kv2::read(&client, "secret", "mysecret").await.unwrap();
+        let secret: MySecret = kv2::read(&client, "secret", "mysecret").await?;
         assert_eq!(secret.key, "super");
         assert_eq!(secret.password, "secret");
         Ok(())
