@@ -74,9 +74,16 @@ impl Default for RustFSCredentials {
 ///
 /// [`RustFS::with_credentials`], [`RustFS::with_region`], [`RustFS::with_console_enabled`],
 /// and [`RustFS::with_server_domains`] set the matching `RUSTFS_*` environment variables.
-/// The defaults are access key `rustfsadmin`, secret key `rustfsadmin`, region `us-east-1`,
-/// the console enabled, and no server domains. Configure S3 clients for path-style
-/// addressing unless server domains are set.
+/// The defaults are region `us-east-1`, the console enabled, and no server domains.
+/// Configure S3 clients for path-style addressing unless server domains are set.
+///
+/// `RUSTFS_ACCESS_KEY` and `RUSTFS_SECRET_KEY` are set only after
+/// [`RustFS::with_credentials`]. Without it the image uses its built-in credentials,
+/// access key `rustfsadmin` and secret key `rustfsadmin`, which
+/// [`RustFS::credentials`] reports. Credentials can then come from another source,
+/// such as `RUSTFS_ACCESS_KEY_FILE` and `RUSTFS_SECRET_KEY_FILE` set with
+/// [`ImageExt::with_env_var`](testcontainers::ImageExt::with_env_var). The image
+/// refuses to start when both a key and its `_FILE` variant are set.
 ///
 /// # Example
 /// ```
@@ -98,6 +105,7 @@ impl Default for RustFSCredentials {
 #[derive(Debug, Clone)]
 pub struct RustFS {
     credentials: RustFSCredentials,
+    credentials_set: bool,
     region: String,
     console_enabled: bool,
     server_domains: Vec<String>,
@@ -107,6 +115,7 @@ impl Default for RustFS {
     fn default() -> Self {
         Self {
             credentials: RustFSCredentials::default(),
+            credentials_set: false,
             region: DEFAULT_REGION.to_owned(),
             console_enabled: true,
             server_domains: Vec::new(),
@@ -117,6 +126,8 @@ impl Default for RustFS {
 impl RustFS {
     /// Sets the access key and secret key together for S3 authentication.
     ///
+    /// This sets `RUSTFS_ACCESS_KEY` and `RUSTFS_SECRET_KEY`. Do not combine it
+    /// with `RUSTFS_ACCESS_KEY_FILE` or `RUSTFS_SECRET_KEY_FILE`.
     /// See [`RustFSCredentials::new`] for key format notes.
     pub fn with_credentials(
         mut self,
@@ -124,10 +135,12 @@ impl RustFS {
         secret_key: impl Into<String>,
     ) -> Self {
         self.credentials = RustFSCredentials::new(access_key, secret_key);
+        self.credentials_set = true;
         self
     }
 
-    /// Returns the credentials configured for the image.
+    /// Returns the credentials passed to [`RustFS::with_credentials`], or the
+    /// image's built-in `rustfsadmin` credentials when none were set.
     pub fn credentials(&self) -> &RustFSCredentials {
         &self.credentials
     }
@@ -205,14 +218,6 @@ impl Image for RustFS {
                 Cow::Owned(format!(":{}", API_PORT.as_u16())),
             ),
             (
-                Cow::Borrowed("RUSTFS_ACCESS_KEY"),
-                Cow::Borrowed(self.credentials.access_key()),
-            ),
-            (
-                Cow::Borrowed("RUSTFS_SECRET_KEY"),
-                Cow::Borrowed(self.credentials.secret_key()),
-            ),
-            (
                 Cow::Borrowed("RUSTFS_REGION"),
                 Cow::Borrowed(self.region.as_str()),
             ),
@@ -225,6 +230,16 @@ impl Image for RustFS {
                 }),
             ),
         ];
+        if self.credentials_set {
+            vars.push((
+                Cow::Borrowed("RUSTFS_ACCESS_KEY"),
+                Cow::Borrowed(self.credentials.access_key()),
+            ));
+            vars.push((
+                Cow::Borrowed("RUSTFS_SECRET_KEY"),
+                Cow::Borrowed(self.credentials.secret_key()),
+            ));
+        }
         if !self.server_domains.is_empty() {
             vars.push((
                 Cow::Borrowed("RUSTFS_SERVER_DOMAINS"),
@@ -254,7 +269,7 @@ mod tests {
         primitives::ByteStream,
         Client,
     };
-    use testcontainers::runners::AsyncRunner;
+    use testcontainers::{runners::AsyncRunner, ImageExt};
 
     use super::*;
 
@@ -284,11 +299,20 @@ mod tests {
 
     #[test]
     fn typed_configuration_sets_environment() {
-        let defaults = env_map(&RustFS::default());
-        assert_eq!(defaults.len(), 5);
+        let default_rustfs = RustFS::default();
+        let defaults = env_map(&default_rustfs);
+        assert_eq!(defaults.len(), 3);
         assert_eq!(defaults["RUSTFS_ADDRESS"], ":9000");
-        assert_eq!(defaults["RUSTFS_ACCESS_KEY"], DEFAULT_ACCESS_KEY);
-        assert_eq!(defaults["RUSTFS_SECRET_KEY"], DEFAULT_SECRET_KEY);
+        assert!(!defaults.contains_key("RUSTFS_ACCESS_KEY"));
+        assert!(!defaults.contains_key("RUSTFS_SECRET_KEY"));
+        assert_eq!(
+            default_rustfs.credentials().access_key(),
+            DEFAULT_ACCESS_KEY
+        );
+        assert_eq!(
+            default_rustfs.credentials().secret_key(),
+            DEFAULT_SECRET_KEY
+        );
         assert_eq!(defaults["RUSTFS_REGION"], DEFAULT_REGION);
         assert_eq!(defaults["RUSTFS_CONSOLE_ENABLE"], "true");
         assert!(!defaults.contains_key("RUSTFS_SERVER_DOMAINS"));
@@ -372,6 +396,48 @@ mod tests {
             .send()
             .await?;
         assert_eq!(object.body.collect().await?.into_bytes(), "Hello RustFS");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn rustfs_default_credentials() -> Result<(), Box<dyn std::error::Error + 'static>> {
+        let node = RustFS::default().start().await?;
+        let endpoint = format!("http://{}", node.get_endpoint(API_PORT).await?);
+        let client = build_s3_client(
+            &endpoint,
+            node.image().credentials().access_key(),
+            node.image().credentials().secret_key(),
+            node.image().region(),
+        )
+        .await;
+        client.list_buckets().send().await?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn rustfs_file_credentials() -> Result<(), Box<dyn std::error::Error + 'static>> {
+        let node = RustFS::default()
+            .with_copy_to(
+                "/run/secrets/rustfs_access_key",
+                b"file-access-key".to_vec(),
+            )
+            .with_copy_to(
+                "/run/secrets/rustfs_secret_key",
+                b"file-secret-key".to_vec(),
+            )
+            .with_env_var("RUSTFS_ACCESS_KEY_FILE", "/run/secrets/rustfs_access_key")
+            .with_env_var("RUSTFS_SECRET_KEY_FILE", "/run/secrets/rustfs_secret_key")
+            .start()
+            .await?;
+        let endpoint = format!("http://{}", node.get_endpoint(API_PORT).await?);
+        let client = build_s3_client(
+            &endpoint,
+            "file-access-key",
+            "file-secret-key",
+            node.image().region(),
+        )
+        .await;
+        client.list_buckets().send().await?;
         Ok(())
     }
 
