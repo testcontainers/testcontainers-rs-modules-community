@@ -126,5 +126,7 @@ jobs:
           IC_DIR=$PWD/$(ls -d linux/instantclient*)
           echo LD_LIBRARY_PATH=$IC_DIR:$LD_LIBRARY_PATH >> $GITHUB_ENV
           echo $IC_DIR >> $GITHUB_PATH
+      - name: Configure AIO capacity for parallel ScyllaDB tests
+        run: sudo sysctl -w fs.aio-max-nr=1048576
       - name: Tests
         run: cargo hack test --each-feature --exclude-all-features --partition ${{ matrix.partition }}
