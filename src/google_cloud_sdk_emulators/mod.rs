@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use testcontainers::{
-    core::{ContainerPort, ImageSelection, WaitFor},
+    core::{wait::HttpWaitStrategy, ContainerPort, ImageSelection, WaitFor},
     Image,
 };
 
@@ -127,7 +127,7 @@ impl IntoIterator for &CloudSdkCmd {
 #[derive(Debug, Clone)]
 pub struct CloudSdk {
     exposed_ports: Vec<ContainerPort>,
-    ready_condition: WaitFor,
+    ready_conditions: Vec<WaitFor>,
     cmd: CloudSdkCmd,
 }
 
@@ -144,7 +144,7 @@ impl Image for CloudSdk {
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
-        vec![self.ready_condition.clone()]
+        self.ready_conditions.clone()
     }
 
     fn cmd(&self) -> impl IntoIterator<Item = impl Into<Cow<'_, str>>> {
@@ -174,7 +174,7 @@ impl CloudSdk {
         exposed_ports.extend(additional_port.map(ContainerPort::Tcp));
         Self {
             exposed_ports,
-            ready_condition,
+            ready_conditions: vec![ready_condition],
             cmd,
         }
     }
@@ -265,6 +265,7 @@ impl CloudSdk {
     /// Creates a new CloudSdk instance configured for Cloud Spanner emulation.
     ///
     /// The Spanner emulator exposes gRPC on port 9010 and REST on port 9020.
+    /// Startup waits for both gRPC readiness and a successful REST request.
     /// Read the mapped host addresses with `get_endpoint(SPANNER_GRPC_PORT)`
     /// and `get_endpoint(SPANNER_REST_PORT)` after starting the container.
     ///
@@ -275,13 +276,20 @@ impl CloudSdk {
     /// let spanner = CloudSdk::spanner();
     /// ```
     pub fn spanner() -> Self {
-        Self::new(
+        let mut image = Self::new(
             SPANNER_GRPC_PORT,
             Some(SPANNER_REST_PORT),
             vec!["--rest-port".to_string(), SPANNER_REST_PORT.to_string()],
             Emulator::Spanner,
             WaitFor::message_on_stderr("Cloud Spanner emulator running"),
-        )
+        );
+        // The gateway logs readiness before binding its REST socket.
+        image.ready_conditions.push(WaitFor::http(
+            HttpWaitStrategy::new("/v1/projects/test/instances")
+                .with_port(ContainerPort::Tcp(SPANNER_REST_PORT))
+                .with_expected_status_code(200u16),
+        ));
+        image
     }
 }
 
