@@ -16,7 +16,8 @@ For the complete core API and behavior changes, see the
 ## Module builders and image selection
 
 Default image names and tags are retained except for the [RustFS pin](#rustfs-default-image) and
-[MinIO image source](#minio-default-image).
+[MinIO image source](#minio-default-image), and
+[Google Cloud SDK emulator image](#google-cloud-sdk-emulators).
 All modules implement
 `Image::image_selection()` instead of `Image::tag()`. Existing calls to
 `GenericImage::new` and the shared `ImageExt::with_tag` still work, including
@@ -132,3 +133,20 @@ The initial runner's `with_startup_timeout` remains an additional limit.
 the Docker network. Multi-node clusters need their own routing configuration.
 Construct the image with `ScyllaDB::default()` instead of the previously
 possible empty struct literal `ScyllaDB {}`.
+
+## Google Cloud SDK emulators
+
+The default `google/cloud-sdk` image changes from `362.0.0-emulators` to
+`531.0.0-emulators`, pinned by digest. The repository remains on Docker Hub.
+To retain an older emulator version, use `ImageExt::with_tag` explicitly.
+
+`CloudSdk::spanner()` now publishes both gRPC (9010) and REST (9020).
+Use `SPANNER_GRPC_PORT` or `SPANNER_REST_PORT` with `get_endpoint` for the
+corresponding client. `SPANNER_PORT` remains a deprecated alias for the gRPC
+port; existing calls continue to work.
+
+`CloudSdkCmd` and `Emulator` are now private implementation details. Use
+`CloudSdk::{bigtable, datastore, firestore, pubsub, spanner}` to select an
+emulator. For custom startup commands, use `ImageExt::with_cmd` with the full
+command, including `gcloud beta emulators ... start` and the desired flags.
+`CloudSdk` still implements `Debug` and `Clone`.
