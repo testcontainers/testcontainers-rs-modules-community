@@ -58,11 +58,11 @@ fn create_redis() -> ContainerRequest<Redis> {
 }
 ```
 
-## Updating to core 0.29
+## Updating from modules 0.15 to 0.16
 
-Core 0.29 requires Rust 1.89 and introduces typed image selection.
-See the [migration guide](docs/migration-testcontainers-0.29.md) for Anvil/Dex
-builders, `latest()` return types, and dependency alignment.
+Modules 0.16 use core 0.29.2 and require Rust 1.89.
+See the [migration guide](docs/migration-testcontainers-0.29.md) for dependency
+alignment, builder changes, image defaults, and ScyllaDB client connections.
 
 ## License
 
