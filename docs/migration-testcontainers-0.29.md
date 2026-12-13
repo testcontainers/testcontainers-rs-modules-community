@@ -1,6 +1,7 @@
-# Migrating to testcontainers 0.29
+# Migrating modules 0.15 to 0.16
 
-This update moves all community modules from core 0.28 to core 0.29. Use Rust **1.89 or newer** in development and CI.
+Community modules 0.16 move from core 0.27 to core 0.29.2. The minimum Rust
+version increases from 1.88 to **1.89**; update development and CI toolchains.
 
 ## Dependency alignment
 
@@ -10,14 +11,18 @@ The Kafka modules require the endpoint API introduced in 0.29.2.
 If you also depend on core directly, use the same compatible 0.29 version range.
 This allows patch releases such as 0.29.3 while keeping core types aligned.
 
-For the complete core API and behavior changes, see the
+If upgrading directly from modules 0.15, also account for the Bollard update
+in core 0.28: code using Bollard types directly may need adjustment. See the
+[core 0.28 release notes](https://github.com/testcontainers/testcontainers-rs/releases/tag/0.28.0).
+For core 0.29 API and behavior changes, see the
 [0.28 to 0.29 migration guide](https://github.com/testcontainers/testcontainers-rs/blob/main/docs/migration/0.28-to-0.29.md).
 
 ## Module builders and image selection
 
-Default image names and tags are retained except for the [RustFS pin](#rustfs-default-image) and
-[MinIO image source](#minio-default-image), and
-[Google Cloud SDK emulator image](#google-cloud-sdk-emulators).
+Default image names and tags are retained except for the
+[RabbitMQ and Elasticsearch updates](#other-default-image-updates),
+[RustFS pin](#rustfs-default-image), [MinIO image source](#minio-default-image),
+and [Google Cloud SDK emulator image](#google-cloud-sdk-emulators).
 All modules implement
 `Image::image_selection()` instead of `Image::tag()`. Existing calls to
 `GenericImage::new` and the shared `ImageExt::with_tag` still work, including
@@ -150,3 +155,16 @@ port; existing calls continue to work.
 emulator. For custom startup commands, use `ImageExt::with_cmd` with the full
 command, including `gcloud beta emulators ... start` and the desired flags.
 `CloudSdk` still implements `Debug` and `Clone`.
+
+## Other default image updates
+
+| Module | Modules 0.15 default | Modules 0.16 default |
+| --- | --- | --- |
+| RabbitMQ | `rabbitmq:3.8.22-management` | `rabbitmq:4.2-management` |
+| Elasticsearch | `docker.elastic.co/elasticsearch/elasticsearch:7.16.1` | `docker.elastic.co/elasticsearch/elasticsearch:7.17.27` |
+
+Check tests and clients that depend on the previous server versions. To retain
+an older version, select its tag explicitly with `ImageExt::with_tag`, for
+example `RabbitMq::default().with_tag("3.8.22-management")` or
+`ElasticSearch::default().with_tag("7.16.1")`. RabbitMQ readiness now accepts
+both versions' startup messages.
