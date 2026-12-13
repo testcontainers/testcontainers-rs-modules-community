@@ -1,6 +1,9 @@
 use std::borrow::Cow;
 
-use testcontainers::{core::WaitFor, Image};
+use testcontainers::{
+    core::{ImageSelection, WaitFor},
+    Image,
+};
 
 const NAME: &str = "eclipse-mosquitto";
 const TAG: &str = "2.0.18";
@@ -38,14 +41,13 @@ impl Image for Mosquitto {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
         vec![WaitFor::message_on_stderr(format!(
-            "mosquitto version {} running",
-            TAG
+            "mosquitto version {TAG} running",
         ))]
     }
 

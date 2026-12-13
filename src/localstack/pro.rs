@@ -1,12 +1,15 @@
 use std::borrow::Cow;
 
-use testcontainers::{core::WaitFor, Image};
+use testcontainers::{
+    core::{ImageSelection, WaitFor},
+    Image,
+};
 
 const NAME: &str = "localstack/localstack-pro";
 
 /// This module provides [LocalStack](https://www.localstack.cloud/) (Pro Edition).
 ///
-/// Currently pinned to [version `3.0`](https://hub.docker.com/layers/localstack/localstack-pro/3.0/images/sha256-4d9167a049a705b0edafb9e0a6e362aaf5f9d890cebb894dd9113b17eed83153?context=explore)
+/// Currently pinned to [version `4.5`](https://hub.docker.com/layers/localstack/localstack/4.5/images/sha256-acc5bf76bd8542897e6326c82f737a980791b998e4d641bcd1560902938ac305?context=explore)
 ///
 /// # Configuration
 ///
@@ -33,20 +36,20 @@ pub struct LocalStackPro {
 }
 
 impl LocalStackPro {
-    /// Create new [`LocalStackPro`](LocalStackPro) container instance using the specified
+    /// Create new [`LocalStackPro`] container instance using the specified
     /// LocalStack [auth token](https://docs.localstack.cloud/getting-started/auth-token/)
     pub fn new(auth_token: impl Into<String>) -> Self {
         Self::with_auth_token(Some(auth_token))
     }
 
-    /// Create new [`LocalStackPro`](LocalStackPro) container instance using the
+    /// Create new [`LocalStackPro`] container instance using the
     /// [auth token](https://docs.localstack.cloud/getting-started/auth-token/)
     /// from the local `LOCALSTACK_AUTH_TOKEN` environment variable
     pub fn from_env() -> Self {
         Self::with_auth_token(std::env::var("LOCALSTACK_AUTH_TOKEN").ok())
     }
 
-    /// Create new [`LocalStackPro`](LocalStackPro) container instance using the
+    /// Create new [`LocalStackPro`] container instance using the
     /// specified (optional) [auth token](https://docs.localstack.cloud/getting-started/auth-token/)
     pub fn with_auth_token(auth_token: Option<impl Into<String>>) -> Self {
         Self {
@@ -81,8 +84,8 @@ impl Image for LocalStackPro {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        super::TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(super::TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

@@ -1,16 +1,19 @@
 pub use pro::LocalStackPro;
-use testcontainers::{core::WaitFor, Image};
+use testcontainers::{
+    core::{ImageSelection, WaitFor},
+    Image,
+};
 
 /// LocalStack Pro
 pub mod pro;
 
 const NAME: &str = "localstack/localstack";
-const TAG: &str = "3.0";
+const TAG: &str = "4.5";
 const DEFAULT_WAIT: u64 = 3000;
 
 /// This module provides [LocalStack](https://www.localstack.cloud/) (Community Edition).
 ///
-/// Currently pinned to [version `3.0`](https://hub.docker.com/layers/localstack/localstack/3.0/images/sha256-73698e485240939490134aadd7e429ac87ff068cd5ad09f5de8ccb76727c13e1?context=explore)
+/// Currently pinned to [version `4.5`](https://hub.docker.com/layers/localstack/localstack/4.5/images/sha256-acc5bf76bd8542897e6326c82f737a980791b998e4d641bcd1560902938ac305?context=explore)
 ///
 /// # Configuration
 ///
@@ -41,8 +44,8 @@ impl Image for LocalStack {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
@@ -70,7 +73,7 @@ mod tests {
 
         let region_provider = RegionProviderChain::default_provider().or_else("us-east-1");
         let creds = sqs::config::Credentials::new("fake", "fake", None, None, "test");
-        let config = aws_config::defaults(BehaviorVersion::v2025_01_17())
+        let config = aws_config::defaults(BehaviorVersion::latest())
             .region(region_provider)
             .credentials_provider(creds)
             .endpoint_url(format!("http://{host_ip}:{host_port}"))

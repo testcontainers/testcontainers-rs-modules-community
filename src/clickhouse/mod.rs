@@ -1,7 +1,7 @@
 use std::{borrow::Cow, collections::BTreeMap};
 
 use testcontainers::{
-    core::{wait::HttpWaitStrategy, ContainerPort, WaitFor},
+    core::{wait::HttpWaitStrategy, ContainerPort, ImageSelection, WaitFor},
     Image,
 };
 
@@ -40,13 +40,15 @@ impl Image for ClickHouse {
         DEFAULT_IMAGE_NAME
     }
 
-    fn tag(&self) -> &str {
-        DEFAULT_IMAGE_TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(DEFAULT_IMAGE_TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
         vec![WaitFor::http(
-            HttpWaitStrategy::new("/").with_expected_status_code(200_u16),
+            HttpWaitStrategy::new("/")
+                .with_port(CLICKHOUSE_PORT)
+                .with_expected_status_code(200_u16),
         )]
     }
 

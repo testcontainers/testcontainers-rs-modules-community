@@ -10,7 +10,7 @@
 
 #[cfg(feature = "anvil")]
 #[cfg_attr(docsrs, doc(cfg(feature = "anvil")))]
-/// **Anvil** (local blockchain emulator for EVM-compatible development) testcontainer
+/// **Anvil** (Foundry's fast local Ethereum node for development and testing) testcontainer
 pub mod anvil;
 #[cfg(feature = "arrow_flightsql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "arrow_flightsql")))]
@@ -20,6 +20,10 @@ pub mod arrow_flightsql;
 #[cfg_attr(docsrs, doc(cfg(feature = "azurite")))]
 /// **Azurite** (azure storage emulator) testcontainer
 pub mod azurite;
+#[cfg(feature = "cassandra")]
+#[cfg_attr(docsrs, doc(cfg(feature = "cassandra")))]
+/// **Cassandra** (distributed NoSQL wide-column data store) testcontainer
+pub mod cassandra;
 #[cfg(feature = "clickhouse")]
 #[cfg_attr(docsrs, doc(cfg(feature = "clickhouse")))]
 /// **Clickhouse** (analytics database) testcontainer
@@ -65,6 +69,10 @@ pub mod elastic_search;
 #[cfg_attr(docsrs, doc(cfg(feature = "elasticmq")))]
 /// **ElasticMQ** (message queue) testcontainer
 pub mod elasticmq;
+#[cfg(feature = "fakecloud")]
+#[cfg_attr(docsrs, doc(cfg(feature = "fakecloud")))]
+/// **fakecloud** (local AWS cloud emulator) testcontainer
+pub mod fakecloud;
 #[cfg(feature = "gitea")]
 #[cfg_attr(docsrs, doc(cfg(feature = "gitea")))]
 /// **Gitea** (self-hosted Git service) testcontainer
@@ -77,6 +85,10 @@ pub mod google_cloud_sdk_emulators;
 #[cfg_attr(docsrs, doc(cfg(feature = "hashicorp_vault")))]
 /// ‎**HashiCorp Vault** (secrets management) testcontainer
 pub mod hashicorp_vault;
+#[cfg(feature = "hickory_dns")]
+#[cfg_attr(docsrs, doc(cfg(feature = "hickory_dns")))]
+/// **Hickory DNS** (DNS server) testcontainer
+pub mod hickory_dns;
 #[cfg(feature = "k3s")]
 #[cfg_attr(docsrs, doc(cfg(feature = "k3s")))]
 /// **K3s** (lightweight kubernetes) testcontainer
@@ -131,7 +143,7 @@ pub mod nats;
 pub mod neo4j;
 #[cfg(feature = "openldap")]
 #[cfg_attr(docsrs, doc(cfg(feature = "openldap")))]
-/// **Openldap** (ldap authentification) testcontainer
+/// **Openldap** (ldap authentication) testcontainer
 pub mod openldap;
 #[cfg(feature = "oracle")]
 #[cfg_attr(docsrs, doc(cfg(feature = "oracle")))]
@@ -165,17 +177,29 @@ pub mod redis;
 #[cfg_attr(docsrs, doc(cfg(feature = "rqlite")))]
 /// **RQLite** (lightweight, user-friendly, distributed relational database) testcontainer
 pub mod rqlite;
+#[cfg(feature = "rustfs")]
+#[cfg_attr(docsrs, doc(cfg(feature = "rustfs")))]
+/// **RustFS** (S3-compatible distributed storage) testcontainer
+pub mod rustfs;
+#[cfg(feature = "s3mock")]
+#[cfg_attr(docsrs, doc(cfg(feature = "s3mock")))]
+/// **S3Mock** (S3-compatible object storage mock) testcontainer
+pub mod s3mock;
 #[cfg(feature = "scylladb")]
 #[cfg_attr(docsrs, doc(cfg(feature = "scylladb")))]
 /// **scylladb** (distributed NoSQL wide-column data store) testcontainer
 pub mod scylladb;
+#[cfg(feature = "selenium")]
+#[cfg_attr(docsrs, doc(cfg(feature = "selenium")))]
+/// **Selenium** (browser automation) testcontainer
+pub mod selenium;
 #[cfg(feature = "solr")]
 #[cfg_attr(docsrs, doc(cfg(feature = "solr")))]
 /// **Apache Solr** (distributed search engine) testcontainer
 pub mod solr;
 #[cfg(feature = "surrealdb")]
 #[cfg_attr(docsrs, doc(cfg(feature = "surrealdb")))]
-/// **surrealdb** (mutli model database) testcontainer
+/// **surrealdb** (multi model database) testcontainer
 pub mod surrealdb;
 #[cfg(feature = "trufflesuite_ganachecli")]
 #[cfg_attr(docsrs, doc(cfg(feature = "trufflesuite_ganachecli")))]
@@ -202,3 +226,6 @@ pub mod zookeeper;
 
 /// Re-exported version of `testcontainers` to avoid version conflicts
 pub use testcontainers;
+
+#[cfg(all(test, any(feature = "scylladb", feature = "weaviate")))]
+mod test_utils;

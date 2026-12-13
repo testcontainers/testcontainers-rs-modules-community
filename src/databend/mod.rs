@@ -1,7 +1,7 @@
 use std::{borrow::Cow, collections::BTreeMap};
 
 use testcontainers::{
-    core::{wait::HttpWaitStrategy, ContainerPort, WaitFor},
+    core::{wait::HttpWaitStrategy, ContainerPort, ImageSelection, WaitFor},
     Image,
 };
 
@@ -66,13 +66,15 @@ impl Image for Databend {
         DEFAULT_IMAGE_NAME
     }
 
-    fn tag(&self) -> &str {
-        DEFAULT_IMAGE_TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(DEFAULT_IMAGE_TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
         vec![WaitFor::http(
-            HttpWaitStrategy::new("/").with_expected_status_code(200_u16),
+            HttpWaitStrategy::new("/")
+                .with_port(DATABEND_PORT)
+                .with_expected_status_code(200_u16),
         )]
     }
 
@@ -95,13 +97,13 @@ mod tests {
 
     #[tokio::test]
     async fn test_databend() {
+        pretty_env_logger::init();
         let databend = DatabendImage::default().start().await.unwrap();
         let http_port = databend.get_host_port_ipv4(8000).await.unwrap();
+        let host = databend.get_host().await.unwrap();
         // "databend://user:password@localhost:8000/default?sslmode=disable
-        let dsn = format!(
-            "databend://databend:databend@localhost:{}/default?sslmode=disable",
-            http_port
-        );
+        let dsn =
+            format!("databend://databend:databend@{host}:{http_port}/default?sslmode=disable");
         let client = Client::new(dsn.to_string());
         let conn = client.get_conn().await.unwrap();
         let row = conn.query_row("select 'hello'", ()).await.unwrap();

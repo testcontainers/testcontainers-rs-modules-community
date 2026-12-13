@@ -1,12 +1,13 @@
 use std::borrow::Cow;
 
 use testcontainers::{
-    core::{ContainerPort, WaitFor},
+    core::{ContainerPort, ImageSelection, WaitFor},
     Image,
 };
 
 const NAME: &str = "google/cloud-sdk";
 const TAG: &str = "531.0.0-emulators";
+const DIGEST: &str = "sha256:5a8ed4f4450647bd0cc1e5aa4f581a13e4f71953b7b81e4995678cf92437473a";
 
 const HOST: &str = "0.0.0.0";
 /// Port that the [`Bigtable`] emulator container has internally
@@ -33,7 +34,7 @@ pub const PUBSUB_PORT: u16 = 8085;
 /// Can be rebound externally via [`testcontainers::core::ImageExt::with_mapped_port`]
 ///
 /// [`Spanner`]: https://cloud.google.com/spanner
-#[deprecated(since = "0.13.0", note = "please use `SPANNER_GRPC_PORT` instead")]
+#[deprecated(note = "use `SPANNER_GRPC_PORT` instead")]
 pub const SPANNER_PORT: u16 = SPANNER_GRPC_PORT;
 /// Port that the [`Spanner`] emulator container has internally (gRPC)
 /// Can be rebound externally via [`testcontainers::core::ImageExt::with_mapped_port`]
@@ -46,8 +47,10 @@ pub const SPANNER_GRPC_PORT: u16 = 9010;
 /// [`Spanner`]: https://cloud.google.com/spanner
 pub const SPANNER_REST_PORT: u16 = 9020;
 
-#[allow(missing_docs)]
-// not having docs here is currently allowed to address the missing docs problem one place at a time. Helping us by documenting just one of these places helps other devs tremendously
+/// Configuration for Google Cloud SDK emulator command-line arguments.
+///
+/// This struct specifies which Google Cloud service emulator to run and
+/// the network configuration for the emulator.
 #[derive(Debug, Clone)]
 struct CloudSdkCmd {
     host: String,
@@ -62,7 +65,9 @@ enum Emulator {
     Bigtable,
     Datastore,
     Firestore,
+    /// Cloud Pub/Sub emulator for messaging service testing.
     PubSub,
+    /// Cloud Spanner emulator for globally distributed relational database testing.
     Spanner,
 }
 
@@ -93,32 +98,33 @@ impl IntoIterator for &CloudSdkCmd {
     }
 }
 
-/// Module to work with [`Google Cloud Emulators`] inside of tests.
+/// Module to work with Google Cloud SDK emulators inside of tests.
 ///
-/// The same image can be used to run multiple emulators, using the `emulator` argument allows
-/// selecting the one to run.
-///
-/// This module is based on the official [`GCloud SDK image`].
+/// Starts an instance of the Google Cloud SDK emulators based on the official
+/// [`Google Cloud SDK docker image`]. This module provides local emulators for
+/// various Google Cloud services including Bigtable, Datastore, Firestore, Pub/Sub,
+/// and Spanner. The default image is version 531.0.0-emulators, pinned by digest.
 ///
 /// # Example
 /// ```
-/// use testcontainers::runners::SyncRunner;
-/// use testcontainers_modules::google_cloud_sdk_emulators;
+/// use testcontainers_modules::{
+///     google_cloud_sdk_emulators::{CloudSdk, SPANNER_GRPC_PORT, SPANNER_REST_PORT},
+///     testcontainers::runners::AsyncRunner,
+/// };
 ///
-/// let container = google_cloud_sdk_emulators::CloudSdk::spanner()
-///     .start()
-///     .unwrap();
-/// let port = container
-///     .get_host_port_ipv4(google_cloud_sdk_emulators::SPANNER_REST_PORT)
-///     .unwrap();
+/// # #[tokio::main]
+/// # async fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// let spanner = CloudSdk::spanner().start().await?;
+/// let grpc_endpoint = spanner.get_endpoint(SPANNER_GRPC_PORT).await?;
+/// let rest_url = format!("http://{}", spanner.get_endpoint(SPANNER_REST_PORT).await?);
 ///
-/// let spanner_host = format!("localhost:{port}");
-///
-/// // do something with the started spanner instance.
+/// // Use grpc_endpoint for gRPC clients or rest_url for HTTP requests.
+/// # Ok(())
+/// # }
 /// ```
 ///
-/// [`Google Cloud Emulators`]: https://cloud.google.com/sdk/gcloud/reference/beta/emulators
-/// [`GCloud SDK image`]: https://cloud.google.com/sdk/docs/downloads-docker#[derive(Debug, Clone)]
+/// [`Google Cloud SDK docker image`]: https://hub.docker.com/r/google/cloud-sdk
+#[derive(Debug, Clone)]
 pub struct CloudSdk {
     exposed_ports: Vec<ContainerPort>,
     ready_condition: WaitFor,
@@ -130,8 +136,11 @@ impl Image for CloudSdk {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::TagAndDigest {
+            tag: TAG.into(),
+            digest: DIGEST.into(),
+        }
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
@@ -170,8 +179,16 @@ impl CloudSdk {
         }
     }
 
-    // not having docs here is currently allowed to address the missing docs problem one place at a time. Helping us by documenting just one of these places helps other devs tremendously
-    #[allow(missing_docs)]
+    /// Creates a new CloudSdk instance configured for Cloud Bigtable emulation.
+    ///
+    /// The Bigtable emulator will be available on port 8086.
+    ///
+    /// # Example
+    /// ```
+    /// use testcontainers_modules::google_cloud_sdk_emulators::CloudSdk;
+    ///
+    /// let bigtable = CloudSdk::bigtable();
+    /// ```
     pub fn bigtable() -> Self {
         Self::new(
             BIGTABLE_PORT,
@@ -182,8 +199,16 @@ impl CloudSdk {
         )
     }
 
-    // not having docs here is currently allowed to address the missing docs problem one place at a time. Helping us by documenting just one of these places helps other devs tremendously
-    #[allow(missing_docs)]
+    /// Creates a new CloudSdk instance configured for Cloud Firestore emulation.
+    ///
+    /// The Firestore emulator will be available on port 8080.
+    ///
+    /// # Example
+    /// ```
+    /// use testcontainers_modules::google_cloud_sdk_emulators::CloudSdk;
+    ///
+    /// let firestore = CloudSdk::firestore();
+    /// ```
     pub fn firestore() -> Self {
         Self::new(
             FIRESTORE_PORT,
@@ -194,8 +219,19 @@ impl CloudSdk {
         )
     }
 
-    // not having docs here is currently allowed to address the missing docs problem one place at a time. Helping us by documenting just one of these places helps other devs tremendously
-    #[allow(missing_docs)]
+    /// Creates a new CloudSdk instance configured for Cloud Datastore emulation.
+    ///
+    /// The Datastore emulator will be available on port 8081.
+    ///
+    /// # Arguments
+    /// * `project` - The Google Cloud project ID to use for the Datastore emulator
+    ///
+    /// # Example
+    /// ```
+    /// use testcontainers_modules::google_cloud_sdk_emulators::CloudSdk;
+    ///
+    /// let datastore = CloudSdk::datastore("my-test-project");
+    /// ```
     pub fn datastore(project: impl Into<String>) -> Self {
         Self::new(
             DATASTORE_PORT,
@@ -206,8 +242,16 @@ impl CloudSdk {
         )
     }
 
-    // not having docs here is currently allowed to address the missing docs problem one place at a time. Helping us by documenting just one of these places helps other devs tremendously
-    #[allow(missing_docs)]
+    /// Creates a new CloudSdk instance configured for Cloud Pub/Sub emulation.
+    ///
+    /// The Pub/Sub emulator will be available on port 8085.
+    ///
+    /// # Example
+    /// ```
+    /// use testcontainers_modules::google_cloud_sdk_emulators::CloudSdk;
+    ///
+    /// let pubsub = CloudSdk::pubsub();
+    /// ```
     pub fn pubsub() -> Self {
         Self::new(
             PUBSUB_PORT,
@@ -218,8 +262,18 @@ impl CloudSdk {
         )
     }
 
-    // not having docs here is currently allowed to address the missing docs problem one place at a time. Helping us by documenting just one of these places helps other devs tremendously
-    #[allow(missing_docs)]
+    /// Creates a new CloudSdk instance configured for Cloud Spanner emulation.
+    ///
+    /// The Spanner emulator exposes gRPC on port 9010 and REST on port 9020.
+    /// Read the mapped host addresses with `get_endpoint(SPANNER_GRPC_PORT)`
+    /// and `get_endpoint(SPANNER_REST_PORT)` after starting the container.
+    ///
+    /// # Example
+    /// ```
+    /// use testcontainers_modules::google_cloud_sdk_emulators::CloudSdk;
+    ///
+    /// let spanner = CloudSdk::spanner();
+    /// ```
     pub fn spanner() -> Self {
         Self::new(
             SPANNER_GRPC_PORT,
@@ -290,15 +344,15 @@ mod tests {
     fn spanner_emulator_expose_rest() -> Result<(), Box<dyn std::error::Error + 'static>> {
         let _ = pretty_env_logger::try_init();
         let node = google_cloud_sdk_emulators::CloudSdk::spanner().start()?;
-        let port = node.get_host_port_ipv4(google_cloud_sdk_emulators::SPANNER_REST_PORT)?;
-        let body = reqwest::blocking::Client::new()
-            .get(format!(
-                "http://localhost:{port}/v1/projects/test/instances"
-            ))
+        let endpoint = node.get_endpoint(google_cloud_sdk_emulators::SPANNER_REST_PORT)?;
+        let body: serde_json::Value = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()?
+            .get(format!("http://{endpoint}/v1/projects/test/instances"))
             .send()?
             .error_for_status()?
-            .text()?;
-        assert_eq!(body, "{}");
+            .json()?;
+        assert_eq!(body, serde_json::json!({}));
         Ok(())
     }
 }

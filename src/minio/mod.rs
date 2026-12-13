@@ -1,15 +1,46 @@
 use std::{borrow::Cow, collections::HashMap};
 
-use testcontainers::{core::WaitFor, Image};
+use testcontainers::{
+    core::{ContainerPort, ImageSelection, WaitFor},
+    Image,
+};
 
-const NAME: &str = "minio/minio";
-const TAG: &str = "RELEASE.2025-02-28T09-55-16Z";
+const NAME: &str = "cgr.dev/chainguard/minio";
+const DIGEST: &str = "sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5";
+
+const API_PORT: ContainerPort = ContainerPort::Tcp(9000);
+const CONSOLE_PORT: ContainerPort = ContainerPort::Tcp(9001);
 
 const DIR: &str = "/data";
 const CONSOLE_ADDRESS: &str = ":9001";
 
-#[allow(missing_docs)]
-// not having docs here is currently allowed to address the missing docs problem one place at a time. Helping us by documenting just one of these places helps other devs tremendously
+/// Module to work with [`MinIO`] inside of tests.
+///
+/// Starts an instance of MinIO using the [`Chainguard MinIO image`].
+/// The default pins a multi-platform image digest for amd64 and arm64, so
+/// upstream image updates do not change test behavior.
+///
+/// To use a different image source, override both its name and selection with
+/// [`ImageExt::with_name`](testcontainers::ImageExt::with_name) and
+/// [`ImageExt::with_tag`](testcontainers::ImageExt::with_tag) or
+/// [`ImageExt::with_digest`](testcontainers::ImageExt::with_digest).
+///
+/// MinIO is a high-performance object storage server compatible with Amazon S3 APIs.
+/// The container exposes port `9000` for API access and port `9001` for the web console by default.
+///
+/// # Example
+/// ```
+/// use testcontainers_modules::{minio::MinIO, testcontainers::runners::SyncRunner};
+///
+/// let minio_instance = MinIO::default().start().unwrap();
+/// let host = minio_instance.get_host().unwrap();
+/// let api_port = minio_instance.get_host_port_ipv4(9000).unwrap();
+///
+/// // Use the S3-compatible API at http://{host}:{api_port}
+/// ```
+///
+/// [`MinIO`]: https://min.io/
+/// [`Chainguard MinIO image`]: https://images.chainguard.dev/directory/image/minio/overview
 #[derive(Debug, Clone)]
 pub struct MinIO {
     env_vars: HashMap<String, String>,
@@ -31,18 +62,20 @@ impl Default for MinIO {
     }
 }
 
-#[allow(missing_docs)]
-// not having docs here is currently allowed to address the missing docs problem one place at a time. Helping us by documenting just one of these places helps other devs tremendously
+/// Configuration for MinIO server command-line arguments.
+///
+/// This struct allows you to customize the MinIO server startup configuration
+/// by setting various options like the data directory, TLS certificates, and logging format.
 #[derive(Debug, Clone)]
 pub struct MinIOServerCmd {
-    #[allow(missing_docs)]
-    // not having docs here is currently allowed to address the missing docs problem one place at a time. Helping us by documenting just one of these places helps other devs tremendously
+    /// The directory where MinIO will store data.
+    /// Defaults to "/data" if not specified.
     pub dir: String,
-    #[allow(missing_docs)]
-    // not having docs here is currently allowed to address the missing docs problem one place at a time. Helping us by documenting just one of these places helps other devs tremendously
+    /// Optional directory containing TLS certificates for HTTPS.
+    /// If provided, MinIO will enable TLS/SSL.
     pub certs_dir: Option<String>,
-    #[allow(missing_docs)]
-    // not having docs here is currently allowed to address the missing docs problem one place at a time. Helping us by documenting just one of these places helps other devs tremendously
+    /// Whether to enable JSON formatted logging.
+    /// When true, MinIO outputs logs in JSON format for easier parsing.
     pub json_log: bool,
 }
 
@@ -81,8 +114,12 @@ impl Image for MinIO {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::Digest(DIGEST.into())
+    }
+
+    fn expose_ports(&self) -> &[ContainerPort] {
+        &[API_PORT, CONSOLE_PORT]
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {

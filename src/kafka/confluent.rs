@@ -1,7 +1,7 @@
 use std::{borrow::Cow, collections::HashMap};
 
 use testcontainers::{
-    core::{ContainerPort, ContainerState, ExecCommand, WaitFor},
+    core::{ContainerPort, ContainerState, ExecCommand, ImageSelection, WaitFor},
     Image,
 };
 
@@ -18,8 +18,41 @@ pub const KAFKA_PORT: ContainerPort = ContainerPort::Tcp(9093);
 /// [`Zookeeper`]: https://zookeeper.apache.org/
 pub const ZOOKEEPER_PORT: ContainerPort = ContainerPort::Tcp(2181);
 
-#[allow(missing_docs)]
-// not having docs here is currently allowed to address the missing docs problem one place at a time. Helping us by documenting just one of these places helps other devs tremendously
+/// The default Replication Factor to use.
+pub const DEFAULT_INTERNAL_TOPIC_RF: usize = 1;
+
+/// The default cluster id to use.
+pub const DEFAULT_CLUSTER_ID: &str = "5L6g3nShT-eMCtK--X86sw";
+
+/// The default broker id.
+pub const DEFAULT_BROKER_ID: usize = 1;
+
+/// Module to work with [`Apache Kafka`] inside of tests.
+///
+/// Starts an instance of Kafka based on the official [`Confluent Kafka docker image`].
+///
+/// This module provides a local Kafka instance with an embedded Zookeeper for testing purposes.
+/// The container exposes port 9093 for Kafka ([`KAFKA_PORT`]) and port 2181 for Zookeeper
+/// ([`ZOOKEEPER_PORT`]) by default.
+///
+/// The Kafka instance is pre-configured with:
+/// - Single broker setup (broker ID: 1)
+/// - Embedded Zookeeper
+/// - PLAINTEXT security protocol
+/// - Auto-created topics with replication factor 1
+///
+/// # Example
+/// ```
+/// use testcontainers_modules::{kafka::Kafka, testcontainers::runners::SyncRunner};
+///
+/// let kafka_instance = Kafka::default().start().unwrap();
+/// let endpoint = kafka_instance.get_endpoint(9093).unwrap();
+///
+/// // Use the Kafka bootstrap server at {endpoint}
+/// ```
+///
+/// [`Apache Kafka`]: https://kafka.apache.org/
+/// [`Confluent Kafka docker image`]: https://hub.docker.com/r/confluentinc/cp-kafka
 #[derive(Debug, Clone)]
 pub struct Kafka {
     env_vars: HashMap<String, String>,
@@ -55,11 +88,12 @@ impl Default for Kafka {
                 port = KAFKA_PORT.as_u16(),
             ),
         );
-        env_vars.insert("KAFKA_BROKER_ID".to_owned(), "1".to_owned());
+        env_vars.insert("KAFKA_BROKER_ID".to_owned(), DEFAULT_BROKER_ID.to_string());
         env_vars.insert(
             "KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR".to_owned(),
-            "1".to_owned(),
+            DEFAULT_INTERNAL_TOPIC_RF.to_string(),
         );
+        env_vars.insert("CLUSTER_ID".to_owned(), DEFAULT_CLUSTER_ID.to_owned());
 
         Self { env_vars }
     }
@@ -70,8 +104,8 @@ impl Image for Kafka {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
@@ -106,10 +140,14 @@ zookeeper-server-start zookeeper.properties &
         &[KAFKA_PORT]
     }
 
-    fn exec_after_start(
+    async fn exec_after_start_async(
         &self,
         cs: ContainerState,
     ) -> Result<Vec<ExecCommand>, testcontainers::TestcontainersError> {
+        let endpoint = cs
+            .endpoint(KAFKA_PORT)
+            .await
+            .map_err(testcontainers::TestcontainersError::other)?;
         let mut commands = vec![];
         let cmd = vec![
             "kafka-configs".to_string(),
@@ -122,8 +160,8 @@ zookeeper-server-start zookeeper.properties &
             "1".to_string(),
             "--add-config".to_string(),
             format!(
-                "advertised.listeners=[PLAINTEXT://127.0.0.1:{},BROKER://localhost:9092]",
-                cs.host_port_ipv4(KAFKA_PORT)?
+                "advertised.listeners=[PLAINTEXT://{},BROKER://localhost:9092]",
+                endpoint
             ),
         ];
         let ready_conditions = vec![WaitFor::message_on_stdout(
@@ -153,10 +191,10 @@ mod tests {
         let _ = pretty_env_logger::try_init();
         let kafka_node = kafka::Kafka::default().start().await?;
 
-        let bootstrap_servers = format!(
-            "127.0.0.1:{}",
-            kafka_node.get_host_port_ipv4(kafka::KAFKA_PORT).await?
-        );
+        let bootstrap_servers = kafka_node
+            .get_endpoint(kafka::KAFKA_PORT)
+            .await?
+            .to_string();
 
         let producer = ClientConfig::new()
             .set("bootstrap.servers", &bootstrap_servers)

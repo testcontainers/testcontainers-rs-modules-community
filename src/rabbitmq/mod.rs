@@ -1,7 +1,10 @@
-use testcontainers::{core::WaitFor, Image};
+use testcontainers::{
+    core::{ImageSelection, WaitFor},
+    Image,
+};
 
 const NAME: &str = "rabbitmq";
-const TAG: &str = "3.8.22-management";
+const TAG: &str = "4.2-management";
 
 /// Module to work with [`RabbitMQ`] inside of tests.
 ///
@@ -42,14 +45,12 @@ impl Image for RabbitMq {
         NAME
     }
 
-    fn tag(&self) -> &str {
-        TAG
+    fn image_selection(&self) -> ImageSelection {
+        ImageSelection::from_tag(TAG)
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
-        vec![WaitFor::message_on_stdout(
-            "Server startup complete; 4 plugins started.",
-        )]
+        vec![WaitFor::message_on_stdout("Server startup complete")]
     }
 }
 
