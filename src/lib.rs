@@ -226,3 +226,6 @@ pub mod zookeeper;
 
 /// Re-exported version of `testcontainers` to avoid version conflicts
 pub use testcontainers;
+
+#[cfg(all(test, any(feature = "scylladb", feature = "weaviate")))]
+mod test_utils;
