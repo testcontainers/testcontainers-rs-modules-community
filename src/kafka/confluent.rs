@@ -46,10 +46,9 @@ pub const DEFAULT_BROKER_ID: usize = 1;
 /// use testcontainers_modules::{kafka::Kafka, testcontainers::runners::SyncRunner};
 ///
 /// let kafka_instance = Kafka::default().start().unwrap();
-/// let host = kafka_instance.get_host().unwrap();
-/// let port = kafka_instance.get_host_port_ipv4(9093).unwrap();
+/// let endpoint = kafka_instance.get_endpoint(9093).unwrap();
 ///
-/// // Use the Kafka bootstrap server at {host}:{port}
+/// // Use the Kafka bootstrap server at {endpoint}
 /// ```
 ///
 /// [`Apache Kafka`]: https://kafka.apache.org/
@@ -141,10 +140,14 @@ zookeeper-server-start zookeeper.properties &
         &[KAFKA_PORT]
     }
 
-    fn exec_after_start(
+    async fn exec_after_start_async(
         &self,
         cs: ContainerState,
     ) -> Result<Vec<ExecCommand>, testcontainers::TestcontainersError> {
+        let endpoint = cs
+            .endpoint(KAFKA_PORT)
+            .await
+            .map_err(testcontainers::TestcontainersError::other)?;
         let mut commands = vec![];
         let cmd = vec![
             "kafka-configs".to_string(),
@@ -157,8 +160,8 @@ zookeeper-server-start zookeeper.properties &
             "1".to_string(),
             "--add-config".to_string(),
             format!(
-                "advertised.listeners=[PLAINTEXT://127.0.0.1:{},BROKER://localhost:9092]",
-                cs.host_port_ipv4(KAFKA_PORT)?
+                "advertised.listeners=[PLAINTEXT://{},BROKER://localhost:9092]",
+                endpoint
             ),
         ];
         let ready_conditions = vec![WaitFor::message_on_stdout(
@@ -188,10 +191,10 @@ mod tests {
         let _ = pretty_env_logger::try_init();
         let kafka_node = kafka::Kafka::default().start().await?;
 
-        let bootstrap_servers = format!(
-            "127.0.0.1:{}",
-            kafka_node.get_host_port_ipv4(kafka::KAFKA_PORT).await?
-        );
+        let bootstrap_servers = kafka_node
+            .get_endpoint(kafka::KAFKA_PORT)
+            .await?
+            .to_string();
 
         let producer = ClientConfig::new()
             .set("bootstrap.servers", &bootstrap_servers)

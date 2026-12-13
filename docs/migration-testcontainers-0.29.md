@@ -6,6 +6,7 @@ This update moves all community modules from core 0.28 to core 0.29. Use Rust **
 
 Use `testcontainers_modules::testcontainers` for core types and traits. Both
 normal and development dependencies use crates.io `testcontainers = "0.29.2"`.
+The Kafka modules require the endpoint API introduced in 0.29.2.
 If you also depend on core directly, use the same compatible 0.29 version range.
 This allows patch releases such as 0.29.3 while keeping core types aligned.
 

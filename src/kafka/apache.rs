@@ -42,7 +42,8 @@ pub const DEFAULT_BROKER_ID: usize = 1;
 /// ```
 /// use testcontainers_modules::{kafka::apache, testcontainers::runners::SyncRunner};
 /// let kafka_node = apache::Kafka::default().start().unwrap();
-/// // connect to kafka server to send/receive messages
+/// let endpoint = kafka_node.get_endpoint(apache::KAFKA_PORT).unwrap();
+/// // Use the Kafka bootstrap server at {endpoint}
 /// ```
 ///
 /// [`Apache Kafka`]: https://kafka.apache.org/
@@ -124,10 +125,10 @@ impl Image for Kafka {
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
         // container will be started with custom command which will wait
-        // for a start script to be created in `exec_after_start`,
-        // thus container needs to progress to `exec_after_start`
+        // for a start script to be created in `exec_after_start_async`,
+        // thus container needs to progress to `exec_after_start_async`
         //
-        // actual wait for `ready_conditions` is be done in `exec_after_start`
+        // actual wait for `ready_conditions` is done in `exec_after_start_async`
         vec![]
     }
 
@@ -146,7 +147,7 @@ impl Image for Kafka {
         // start script configures kafka with exposed port as is not
         // available at container creation,
         //
-        // start script creation is performed in `exec_after_start`
+        // start script creation is performed in `exec_after_start_async`
         vec![
             "-c".to_string(),
             format!("while [ ! -f {START_SCRIPT}  ]; do sleep 0.1; done; chmod 755 {START_SCRIPT} && {START_SCRIPT}"),
@@ -158,10 +159,14 @@ impl Image for Kafka {
         &[KAFKA_PORT]
     }
 
-    fn exec_after_start(
+    async fn exec_after_start_async(
         &self,
         cs: ContainerState,
     ) -> Result<Vec<ExecCommand>, testcontainers::TestcontainersError> {
+        let endpoint = cs
+            .endpoint(KAFKA_PORT)
+            .await
+            .map_err(testcontainers::TestcontainersError::other)?;
         let mut commands = vec![];
         // with container running, port which will accept kafka connections is known
         // so we can proceed with creating a script which starts kafka broker
@@ -172,8 +177,8 @@ impl Image for Kafka {
             "sh".to_string(),
             "-c".to_string(),
             format!(
-                "echo '#!/usr/bin/env bash\nexport KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://127.0.0.1:{},BROKER://localhost:9093\n/etc/kafka/docker/run \n' > {}",
-                cs.host_port_ipv4(KAFKA_PORT)?,
+                "echo '#!/usr/bin/env bash\nexport KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://{},BROKER://localhost:9093\n/etc/kafka/docker/run \n' > {}",
+                endpoint,
                 START_SCRIPT
             ),
         ];
@@ -206,10 +211,10 @@ mod tests {
         let _ = pretty_env_logger::try_init();
         let kafka_node = apache::Kafka::default().start().await?;
 
-        let bootstrap_servers = format!(
-            "127.0.0.1:{}",
-            kafka_node.get_host_port_ipv4(apache::KAFKA_PORT).await?
-        );
+        let bootstrap_servers = kafka_node
+            .get_endpoint(apache::KAFKA_PORT)
+            .await?
+            .to_string();
 
         let producer = ClientConfig::new()
             .set("bootstrap.servers", &bootstrap_servers)
@@ -276,10 +281,10 @@ mod tests {
         let _ = pretty_env_logger::try_init();
         let kafka_node = apache::Kafka::default().with_jvm_image().start().await?;
 
-        let bootstrap_servers = format!(
-            "127.0.0.1:{}",
-            kafka_node.get_host_port_ipv4(apache::KAFKA_PORT).await?
-        );
+        let bootstrap_servers = kafka_node
+            .get_endpoint(apache::KAFKA_PORT)
+            .await?
+            .to_string();
 
         let producer = ClientConfig::new()
             .set("bootstrap.servers", &bootstrap_servers)
