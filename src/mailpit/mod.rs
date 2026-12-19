@@ -62,12 +62,17 @@ impl Mailpit {
     ///
     /// Mailpit reads the credentials from `MP_SMTP_AUTH` as whitespace-separated `user:password`
     /// pairs, so this panics if the user name or password contains whitespace, or the user name
-    /// contains `:`. Mailpit would otherwise refuse to start.
+    /// contains `:` or starts with `#` (which Mailpit reads as a comment). Mailpit would otherwise
+    /// refuse to start.
     pub fn with_smtp_auth(mut self, user: impl Into<String>, password: impl Into<String>) -> Self {
         let (user, password) = (user.into(), password.into());
         assert!(
             !user.contains(|c: char| c.is_whitespace() || c == ':'),
             "Mailpit SMTP user names can't contain whitespace or ':'"
+        );
+        assert!(
+            !user.starts_with('#'),
+            "Mailpit SMTP user names can't start with '#'"
         );
         assert!(
             !password.contains(char::is_whitespace),
@@ -240,5 +245,11 @@ mod tests {
     #[should_panic(expected = "user names can't contain whitespace or ':'")]
     fn smtp_auth_rejects_a_user_with_a_colon() {
         let _ = Mailpit::default().with_smtp_auth("us:er", "secret");
+    }
+
+    #[test]
+    #[should_panic(expected = "user names can't start with '#'")]
+    fn smtp_auth_rejects_a_user_starting_with_a_hash() {
+        let _ = Mailpit::default().with_smtp_auth("#user", "secret");
     }
 }
