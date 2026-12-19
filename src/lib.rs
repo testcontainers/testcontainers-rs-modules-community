@@ -219,6 +219,10 @@ pub mod trufflesuite_ganachecli;
 /// **Weaviate** (Vector database) testcontainer
 pub mod weaviate;
 
+#[cfg(feature = "typesense")]
+#[cfg_attr(docsrs, doc(cfg(feature = "typesense")))]
+/// **Typesense** (search engine) testcontainer
+pub mod typesense;
 #[cfg(feature = "valkey")]
 #[cfg_attr(docsrs, doc(cfg(feature = "valkey")))]
 /// **Valkey** (in memory nosql database) testcontainer
