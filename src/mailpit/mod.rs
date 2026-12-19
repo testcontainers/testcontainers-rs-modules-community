@@ -22,7 +22,8 @@ pub const MAILPIT_HTTP_PORT: ContainerPort = ContainerPort::Tcp(8025);
 ///
 /// Starts a Mailpit server based on the official [`Mailpit docker image`]. Mailpit accepts mail on
 /// an SMTP port and keeps it in memory, so tests can read it back through the REST API
-/// (`GET /api/v1/messages`). The module waits until `GET /readyz` answers `200`.
+/// (`GET /api/v1/messages`). The module waits until the SMTP server has started and `GET /readyz`
+/// answers `200`.
 ///
 /// By default any SMTP client is accepted. [`Mailpit::with_smtp_auth`] requires a user name and
 /// password instead.
@@ -56,8 +57,23 @@ impl Mailpit {
     ///
     /// Mailpit only offers SMTP authentication over TLS unless insecure authentication is
     /// allowed, so this also sets `MP_SMTP_AUTH_ALLOW_INSECURE`.
+    ///
+    /// # Panics
+    ///
+    /// Mailpit reads the credentials from `MP_SMTP_AUTH` as whitespace-separated `user:password`
+    /// pairs, so this panics if the user name or password contains whitespace, or the user name
+    /// contains `:`. Mailpit would otherwise refuse to start.
     pub fn with_smtp_auth(mut self, user: impl Into<String>, password: impl Into<String>) -> Self {
-        self.smtp_auth = Some((user.into(), password.into()));
+        let (user, password) = (user.into(), password.into());
+        assert!(
+            !user.contains(|c: char| c.is_whitespace() || c == ':'),
+            "Mailpit SMTP user names can't contain whitespace or ':'"
+        );
+        assert!(
+            !password.contains(char::is_whitespace),
+            "Mailpit SMTP passwords can't contain whitespace"
+        );
+        self.smtp_auth = Some((user, password));
         self
     }
 }
@@ -75,11 +91,15 @@ impl Image for Mailpit {
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
-        vec![WaitFor::http(
-            HttpWaitStrategy::new("/readyz")
-                .with_port(MAILPIT_HTTP_PORT)
-                .with_expected_status_code(200_u16),
-        )]
+        // `/readyz` only covers the web server; the SMTP server starts on its own.
+        vec![
+            WaitFor::message_on_stdout("[smtpd] starting on"),
+            WaitFor::http(
+                HttpWaitStrategy::new("/readyz")
+                    .with_port(MAILPIT_HTTP_PORT)
+                    .with_expected_status_code(200_u16),
+            ),
+        ]
     }
 
     fn env_vars(
@@ -208,5 +228,17 @@ mod tests {
         let accepted = send_mail(&host, smtp_port, Some("AHVzZXIAc2VjcmV0")).await?;
         assert!(accepted.starts_with("250"), "unexpected reply: {accepted}");
         Ok(())
+    }
+
+    #[test]
+    #[should_panic(expected = "passwords can't contain whitespace")]
+    fn smtp_auth_rejects_a_password_with_whitespace() {
+        let _ = Mailpit::default().with_smtp_auth("user", "two words");
+    }
+
+    #[test]
+    #[should_panic(expected = "user names can't contain whitespace or ':'")]
+    fn smtp_auth_rejects_a_user_with_a_colon() {
+        let _ = Mailpit::default().with_smtp_auth("us:er", "secret");
     }
 }
