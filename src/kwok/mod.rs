@@ -1,11 +1,10 @@
 use testcontainers::{
-    core::{ContainerPort, ImageSelection, WaitFor},
+    core::{wait::HttpWaitStrategy, ContainerPort, ImageSelection, WaitFor},
     Image,
 };
 
 const NAME: &str = "registry.k8s.io/kwok/cluster";
 const TAG: &str = "v0.5.2-k8s.v1.29.2";
-const DEFAULT_WAIT: u64 = 3000;
 /// Port that the [`Kwok Cluster`] container has internally
 /// Can be rebound externally via [`testcontainers::core::ImageExt::with_mapped_port`]
 ///
@@ -50,10 +49,11 @@ impl Image for KwokCluster {
     }
 
     fn ready_conditions(&self) -> Vec<WaitFor> {
-        vec![
-            WaitFor::message_on_stdout("Starting to serve on [::]:8080"),
-            WaitFor::millis(DEFAULT_WAIT),
-        ]
+        vec![WaitFor::http(
+            HttpWaitStrategy::new("/readyz")
+                .with_port(KWOK_CLUSTER_PORT)
+                .with_expected_status_code(200_u16),
+        )]
     }
 
     fn expose_ports(&self) -> &[ContainerPort] {
@@ -70,32 +70,27 @@ mod test {
         config::{AuthInfo, Cluster, KubeConfigOptions, Kubeconfig, NamedAuthInfo, NamedCluster},
         Api, Config,
     };
-    use rustls::crypto::CryptoProvider;
-    use testcontainers::core::IntoContainerPort;
+    use testcontainers::{runners::AsyncRunner, ContainerAsync, ImageExt};
 
-    use crate::{kwok::KwokCluster, testcontainers::runners::AsyncRunner};
+    use crate::kwok::{KwokCluster, KWOK_CLUSTER_PORT};
 
     const CLUSTER_NAME: &str = "kwok-kwok";
     const CONTEXT_NAME: &str = "kwok-kwok";
     const CLUSTER_USER: &str = "kwok-kwok";
 
-    #[tokio::test]
-    async fn test_kwok_image() -> Result<(), Box<dyn std::error::Error + 'static>> {
-        if CryptoProvider::get_default().is_none() {
-            rustls::crypto::aws_lc_rs::default_provider()
-                .install_default()
-                .expect("Error initializing rustls provider");
-        }
+    async fn assert_kwok_cluster_ready(
+        node: &ContainerAsync<KwokCluster>,
+    ) -> Result<(), Box<dyn std::error::Error + 'static>> {
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
-        let node = KwokCluster::default().start().await?;
-        let host_port = node.get_host_port_ipv4(8080.tcp()).await?;
+        let endpoint = node.get_endpoint(KWOK_CLUSTER_PORT).await?;
 
         // Create a custom Kubeconfig
         let kubeconfig = Kubeconfig {
             clusters: vec![NamedCluster {
                 name: String::from(CLUSTER_NAME),
                 cluster: Some(Cluster {
-                    server: Some(format!("http://localhost:{host_port}")), // your custom endpoint
+                    server: Some(format!("http://{endpoint}")), // your custom endpoint
                     ..Default::default()
                 }),
             }],
@@ -145,5 +140,20 @@ mod test {
         );
 
         Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_kwok_image() -> Result<(), Box<dyn std::error::Error + 'static>> {
+        let node = KwokCluster::default().start().await?;
+        assert_kwok_cluster_ready(&node).await
+    }
+
+    #[tokio::test]
+    async fn test_kwok_v0_7_image() -> Result<(), Box<dyn std::error::Error + 'static>> {
+        let node = KwokCluster::default()
+            .with_tag("v0.7.0-k8s.v1.33.0")
+            .start()
+            .await?;
+        assert_kwok_cluster_ready(&node).await
     }
 }
