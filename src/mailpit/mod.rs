@@ -69,8 +69,9 @@ impl Mailpit {
     /// pairs, so this panics if the user name or password contains whitespace, or the user name
     /// contains `:` or starts with `#` (which Mailpit reads as a comment). Mailpit would otherwise
     /// refuse to start. It also panics if either value is longer than 1024 bytes, which Mailpit
-    /// rejects on every login, or if the password starts with `{PLAIN}`, which Mailpit strips, so
-    /// a different password would be accepted.
+    /// rejects on every login, or if the password starts with `{` or `$`, which Mailpit reads as
+    /// the marker of an encoded password (such as `{PLAIN}`, `{SHA}` or `$2y$`), so the
+    /// password would not match as written.
     pub fn with_smtp_auth(mut self, user: impl Into<String>, password: impl Into<String>) -> Self {
         let (user, password) = (user.into(), password.into());
         assert!(
@@ -86,8 +87,8 @@ impl Mailpit {
             "Mailpit SMTP passwords can't contain whitespace"
         );
         assert!(
-            !password.starts_with("{PLAIN}"),
-            "Mailpit SMTP passwords can't start with '{{PLAIN}}'"
+            !password.starts_with(['{', '$']),
+            "Mailpit SMTP passwords can't start with '{{' or '$'"
         );
         assert!(
             user.len() <= MAX_CREDENTIAL_LEN && password.len() <= MAX_CREDENTIAL_LEN,
@@ -274,9 +275,19 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "passwords can't start with '{PLAIN}'")]
-    fn smtp_auth_rejects_a_password_starting_with_plain() {
-        let _ = Mailpit::default().with_smtp_auth("user", "{PLAIN}secret");
+    fn smtp_auth_rejects_passwords_with_an_encoding_prefix() {
+        for password in [
+            "{PLAIN}secret",
+            "{SHA}abcd",
+            "{SSHA}abcd",
+            "$apr1$x$y",
+            "$2y$05$abc",
+        ] {
+            let rejected = std::panic::catch_unwind(|| {
+                let _ = Mailpit::default().with_smtp_auth("user", password);
+            });
+            assert!(rejected.is_err(), "{password} was accepted");
+        }
     }
 
     #[test]
