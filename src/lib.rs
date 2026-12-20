@@ -105,6 +105,10 @@ pub mod kwok;
 #[cfg_attr(docsrs, doc(cfg(feature = "localstack")))]
 /// **LocalStack** (local AWS emulation) testcontainer
 pub mod localstack;
+#[cfg(feature = "mailpit")]
+#[cfg_attr(docsrs, doc(cfg(feature = "mailpit")))]
+/// **Mailpit** (email testing) testcontainer
+pub mod mailpit;
 #[cfg(feature = "mariadb")]
 #[cfg_attr(docsrs, doc(cfg(feature = "mariadb")))]
 /// **MariaDB** (relational database) testcontainer
