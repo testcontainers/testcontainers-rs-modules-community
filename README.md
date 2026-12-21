@@ -1,7 +1,7 @@
 # testcontainers-modules
 
-![Continuous Integration](https://github.com/testcontainers/testcontainers-rs-modules-community/workflows/Continuous%20Integration/badge.svg?branch=main)
-[![Crates.io](https://img.shields.io/crates/v/testcontainers-modules.svg)](https://crates.io/crates/testcontainers-modules)
+[![Continuous Integration](https://github.com/testcontainers/testcontainers-rs-modules-community/actions/workflows/ci.yml/badge.svg)](https://github.com/testcontainers/testcontainers-rs-modules-community/actions)
+[![crates.io](https://img.shields.io/crates/v/testcontainers-modules.svg)](https://crates.io/crates/testcontainers-modules)
 [![Docs.rs](https://docs.rs/testcontainers-modules/badge.svg)](https://docs.rs/testcontainers-modules)
 
 Community maintained modules for [testcontainers]
@@ -66,7 +66,7 @@ alignment, builder changes, image defaults, and ScyllaDB client connections.
 
 ## License
 
-- MIT license ([LICENSE] or <http://opensource.org/licenses/MIT>)
+- MIT license ([LICENSE] or <https://opensource.org/license/mit>)
 
 [testcontainers-rs]: https://github.com/testcontainers/testcontainers-rs
 
