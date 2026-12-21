@@ -89,6 +89,10 @@ pub mod hashicorp_vault;
 #[cfg_attr(docsrs, doc(cfg(feature = "hickory_dns")))]
 /// **Hickory DNS** (DNS server) testcontainer
 pub mod hickory_dns;
+#[cfg(feature = "iggy")]
+#[cfg_attr(docsrs, doc(cfg(feature = "iggy")))]
+/// **Apache Iggy** (persistent message streaming platform) testcontainer
+pub mod iggy;
 #[cfg(feature = "k3s")]
 #[cfg_attr(docsrs, doc(cfg(feature = "k3s")))]
 /// **K3s** (lightweight kubernetes) testcontainer
