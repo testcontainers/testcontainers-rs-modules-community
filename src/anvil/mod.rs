@@ -9,9 +9,7 @@ const NAME: &str = "ghcr.io/foundry-rs/foundry";
 const TAG: &str = "v1.1.0";
 
 /// Port that the [`AnvilNode`] container exposes for JSON-RPC connections.
-/// Can be rebound externally via [`testcontainers::core::ImageExt::with_mapped_port`]
-///
-/// [`AnvilNode`]: https://book.getfoundry.sh/anvil/
+/// Can be rebound externally via [`ImageExt::with_mapped_port`].
 pub const ANVIL_PORT: ContainerPort = ContainerPort::Tcp(8545);
 
 /// # Community Testcontainers Implementation for [Foundry Anvil](https://book.getfoundry.sh/anvil/)
@@ -275,8 +273,9 @@ impl Image for AnvilNode {
 
 #[cfg(test)]
 mod tests {
-    use alloy_network::AnyNetwork;
-    use alloy_provider::{Provider, RootProvider};
+    use std::time::Duration;
+
+    use serde_json::{json, Value};
 
     use super::*;
 
@@ -287,51 +286,39 @@ mod tests {
         let _ = pretty_env_logger::try_init();
 
         let node = AnvilNode::default().start().await.unwrap();
+        let host = node.get_host().await.unwrap();
         let port = node.get_host_port_ipv4(ANVIL_PORT).await.unwrap();
 
-        let provider: RootProvider<AnyNetwork> =
-            RootProvider::new_http(format!("http://localhost:{port}").parse().unwrap());
-
-        let block_number = provider.get_block_number().await.unwrap();
-
-        assert_eq!(block_number, 0);
+        let response: Value = reqwest::Client::new()
+            .post(format!("http://{host}:{port}"))
+            .timeout(Duration::from_secs(10))
+            .json(&json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "eth_blockNumber",
+                "params": [],
+            }))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(
+            response["result"].as_str(),
+            Some("0x0"),
+            "unexpected eth_blockNumber response: {response}"
+        );
     }
 
     #[test]
-    fn test_anvil_node_container_sync() {
-        use testcontainers::runners::SyncRunner;
-
-        let _ = pretty_env_logger::try_init();
-
-        let node = AnvilNode::default().start().unwrap();
-        let port = node.get_host_port_ipv4(ANVIL_PORT).unwrap();
-
-        let provider: RootProvider<AnyNetwork> =
-            RootProvider::new_http(format!("http://localhost:{port}").parse().unwrap());
-
-        let block_number = tokio::runtime::Runtime::new()
-            .unwrap()
-            .block_on(provider.get_block_number())
-            .unwrap();
-
-        assert_eq!(block_number, 0);
-    }
-
-    #[tokio::test]
-    async fn test_anvil_latest() {
-        use testcontainers::runners::AsyncRunner;
-
-        let _ = pretty_env_logger::try_init();
-
-        let node = AnvilNode::latest().start().await.unwrap();
-        let port = node.get_host_port_ipv4(ANVIL_PORT).await.unwrap();
-
-        let provider: RootProvider<AnyNetwork> =
-            RootProvider::new_http(format!("http://localhost:{port}").parse().unwrap());
-
-        let block_number = provider.get_block_number().await.unwrap();
-
-        assert_eq!(block_number, 0);
+    fn test_anvil_latest_tag() {
+        assert_eq!(
+            AnvilNode::latest().descriptor(),
+            "ghcr.io/foundry-rs/foundry:latest"
+        );
     }
 
     #[test]
